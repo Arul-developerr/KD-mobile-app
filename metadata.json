@@ -1,0 +1,8 @@
+{
+  "name": "Thulir",
+  "description": "Multilingual Tamil and English farmer companion for government schemes, expert community mentorship, local agro shop price comparison, direct produce/seed/cattle marketplace, farm tools, season finances, and Gemini voice assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private farmer, buyer, or shop owner profile and preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "Display name" },
+        "role": { "type": "string", "enum": ["FARMER", "BUYER", "SHOP_OWNER"] },
+        "language": { "type": "string", "enum": ["en", "ta"] },
+        "district": { "type": "string" },
+        "village": { "type": "string" },
+        "crops": { "type": "array", "description": "Selected farm crops (max 10)" },
+        "landSizeAcres": { "type": "number" },
+        "farmerCategory": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "phonePublic": { "type": "boolean" },
+        "onboardingDone": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "role", "language", "district", "village", "crops", "landSizeAcres", "farmerCategory", "phonePublic", "onboardingDone", "verified", "createdAt", "updatedAt"]
+    },
+    "ExpenseEntry": {
+      "title": "ExpenseEntry",
+      "description": "Season income or expense ledger entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["EXPENSE", "INCOME"] },
+        "category": { "type": "string" },
+        "crop": { "type": "string" },
+        "amount": { "type": "number" },
+        "dateLabel": { "type": "string" },
+        "note": { "type": "string" },
+        "season": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "category", "crop", "amount", "dateLabel", "note", "season", "createdAt", "updatedAt"]
+    },
+    "BookmarkItem": {
+      "title": "BookmarkItem",
+      "description": "User saved scheme, listing, or community question",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["SCHEME", "LISTING", "QUESTION"] },
+        "targetId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "targetId", "title", "subtitle", "createdAt"]
+    },
+    "CropTask": {
+      "title": "CropTask",
+      "description": "Crop calendar milestone task",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "crop": { "type": "string" },
+        "stageTitle": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "dateLabel": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "remindEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "crop", "stageTitle", "subtitle", "dateLabel", "orderIndex", "completed", "remindEnabled", "createdAt", "updatedAt"]
+    },
+    "ListingDraft": {
+      "title": "ListingDraft",
+      "description": "Unfinished marketplace listing draft saved privately",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["PRODUCE", "SEEDS", "CATTLE", "EQUIPMENT"] },
+        "title": { "type": "string" },
+        "quantity": { "type": "string" },
+        "quality": { "type": "string" },
+        "price": { "type": "string" },
+        "location": { "type": "string" },
+        "description": { "type": "string" },
+        "photoCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "quantity", "quality", "price", "location", "description", "photoCount", "createdAt", "updatedAt"]
+    },
+    "SchemeProgress": {
+      "title": "SchemeProgress",
+      "description": "Per-user checklist and reminder progress for a government scheme",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "schemeId": { "type": "string" },
+        "checkedDocs": { "type": "array" },
+        "reminderSet": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "schemeId", "checkedDocs", "reminderSet", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "User-scoped scheme, weather, market, or chat alert",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["SCHEMES", "WEATHER", "CHAT", "MARKET"] },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "title", "subtitle", "timeLabel", "read", "createdAt", "updatedAt"]
+    },
+    "MarketplaceListing": {
+      "title": "MarketplaceListing",
+      "description": "Farmer-to-buyer listing for produce, seeds, cattle, or equipment",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "sellerRating": { "type": "number" },
+        "sellerVerified": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["PRODUCE", "SEEDS", "CATTLE", "EQUIPMENT"] },
+        "title": { "type": "string" },
+        "priceDisplay": { "type": "string" },
+        "priceAmount": { "type": "number" },
+        "quantity": { "type": "string" },
+        "quality": { "type": "string" },
+        "location": { "type": "string" },
+        "distanceKm": { "type": "number" },
+        "description": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "SOLD"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "viewsCount": { "type": "integer" },
+        "enquiriesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerRating", "sellerVerified", "category", "title", "priceDisplay", "priceAmount", "quantity", "quality", "location", "distanceKm", "description", "imageKey", "status", "visibility", "viewsCount", "enquiriesCount", "createdAt", "updatedAt"]
+    },
+    "CommunityQuestion": {
+      "title": "CommunityQuestion",
+      "description": "Crop-group Q&A post created by a farmer",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "cropGroup": { "type": "string" },
+        "question": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "answersCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "HIDDEN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "cropGroup", "question", "imageKey", "answersCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "QuestionAnswer": {
+      "title": "QuestionAnswer",
+      "description": "Reply to a community question",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorSubtitle": { "type": "string" },
+        "mentorBadge": { "type": "boolean" },
+        "text": { "type": "string" },
+        "helpfulCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "HIDDEN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionId", "authorId", "authorName", "authorSubtitle", "mentorBadge", "text", "helpfulCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "SellerReview": {
+      "title": "SellerReview",
+      "description": "Verified rating and comment on a seller or shop",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string" },
+        "fromUserName": { "type": "string" },
+        "targetSellerId": { "type": "string" },
+        "targetSellerName": { "type": "string" },
+        "itemLabel": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "helpfulCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "HIDDEN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUserId", "fromUserName", "targetSellerId", "targetSellerName", "itemLabel", "rating", "comment", "helpfulCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Two-party farmer/mentor/buyer chat thread",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "peerName": { "type": "string" },
+        "peerRole": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "peerName", "peerRole", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a chat thread",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["TEXT", "PHOTO", "VOICE"] },
+        "voiceDuration": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "senderId", "senderName", "text", "messageType", "createdAt"]
+    },
+    "ModerationReport": {
+      "title": "ModerationReport",
+      "description": "User report for wrong shop price or suspicious listing",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["PRICE", "LISTING", "POST"] },
+        "targetId": { "type": "string" },
+        "targetTitle": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "targetTitle", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Seller or shop verification request for admin review",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["SELLER", "SHOP"] },
+        "location": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "requestType", "location", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document"
+    },
+    "/users/{userId}/expenses/{entryId}": {
+      "schema": { "$ref": "#/entities/ExpenseEntry" },
+      "description": "Owner-only season income and expense records"
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/BookmarkItem" },
+      "description": "Owner-only bookmarked schemes, listings, and questions"
+    },
+    "/users/{userId}/cropTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CropTask" },
+      "description": "Owner-only crop calendar milestones and tasks"
+    },
+    "/users/{userId}/drafts/{draftId}": {
+      "schema": { "$ref": "#/entities/ListingDraft" },
+      "description": "Owner-only unfinished listing drafts"
+    },
+    "/users/{userId}/schemeProgress/{schemeId}": {
+      "schema": { "$ref": "#/entities/SchemeProgress" },
+      "description": "Owner-only scheme checklist and reminder state"
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Owner-only notifications feed"
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceListing" },
+      "description": "Marketplace listings for produce, seeds, cattle, and equipment"
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/CommunityQuestion" },
+      "description": "Community crop-group questions"
+    },
+    "/questions/{questionId}/answers/{answerId}": {
+      "schema": { "$ref": "#/entities/QuestionAnswer" },
+      "description": "Answers to community questions"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/SellerReview" },
+      "description": "Ratings and reviews for sellers and shops"
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Participant-scoped direct chat threads"
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Participant-scoped chat messages"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Wrong-price and content moderation reports"
+    },
+    "/verificationRequests/{reqId}": {
+      "schema": { "$ref": "#/entities/VerificationRequest" },
+      "description": "Pending seller and shop verification queue"
+    }
+  }
+}

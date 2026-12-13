@@ -1,0 +1,35 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Exact Design System Tokens from Sheet 00 & 08D
+val CanvasWhite = Color(0xFFFFFFFF)
+val WarmSurface = Color(0xFFF7F6F1)
+val WarmSurfaceElevated = Color(0xFFEFEDE4)
+val ForestGreen = Color(0xFF1F6F43)
+val ForestGreenDeep = Color(0xFF154E2F)
+val ForestGreenDarkHero = Color(0xFF183D29)
+val LimeAccent = Color(0xFFB6E04B)
+val LimeSoft = Color(0xFFE7F3CC)
+val SelectedGreenTint = Color(0xFFEDF6E7)
+val HarvestYellow = Color(0xFFF5B83D)
+val HarvestSoft = Color(0xFFFDF3DC)
+val HarvestText = Color(0xFF7D5708)
+val SoilBrown = Color(0xFF7A5539)
+val TextCharcoal = Color(0xFF1D211B)
+val TextSecondary = Color(0xFF555B51)
+val BorderHairline = Color(0xFFE5E3DA)
+val ErrorRed = Color(0xFFAE342D)
+val ErrorSoft = Color(0xFFFBE9E8)
+
+// Dark Mode Tokens (Sheet 08D)
+val DarkCanvas = Color(0xFF101511)
+val DarkWarmSurface = Color(0xFF171E18)
+val DarkCardSurface = Color(0xFF1D261F)
+val DarkBorder = Color(0xFF2B372D)
+val DarkTextPrimary = Color(0xFFF2F4EE)
+val DarkTextSecondary = Color(0xFFA7B1A3)
+val DarkSelectedTint = Color(0xFF223526)
+val DarkHarvestSoft = Color(0xFF332B18)
+val DarkHarvestText = Color(0xFFF7CA6A)
+val DarkErrorSoft = Color(0xFF3A1E1C)

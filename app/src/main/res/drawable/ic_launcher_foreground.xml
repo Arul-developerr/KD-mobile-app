@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle earth arc at base of sprout -->
+    <path
+        android:fillColor="#40B6E04B"
+        android:pathData="M36,74 C44,69 64,69 72,74 C64,77 44,77 36,74 Z" />
+    <!-- Central stem -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M52,72 L52,51 C52,49.5 53,48.5 54,48.5 C55,48.5 56,49.5 56,51 L56,72 Z" />
+    <!-- Left white sprout leaf -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53.5,58 C42,58 33,49 33,37 C45,37 54,45.5 54,57.5 Z" />
+    <!-- Right fresh lime sprout leaf -->
+    <path
+        android:fillColor="#FFB6E04B"
+        android:pathData="M54.5,56 C54.5,43 64,33 77,33 C77,46 67.5,56 54.5,56 Z" />
+</vector>

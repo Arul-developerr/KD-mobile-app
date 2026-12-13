@@ -1,0 +1,554 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email == 'akashparamesh21@gmail.com' &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+        data.role in ['FARMER', 'BUYER', 'SHOP_OWNER'] &&
+        data.language in ['en', 'ta'] &&
+        data.district is string && data.district.size() <= 60 &&
+        data.village is string && data.village.size() <= 60 &&
+        data.crops is list && data.crops.size() <= 10 && (data.crops.size() == 0 || data.crops[0] is string) &&
+        data.landSizeAcres is number && data.landSizeAcres >= 0 && data.landSizeAcres <= 1000 &&
+        data.farmerCategory is string && data.farmerCategory.size() <= 60 &&
+        (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() <= 20)) &&
+        data.phonePublic is bool &&
+        data.onboardingDone is bool &&
+        data.verified is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExpenseEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.entryType in ['EXPENSE', 'INCOME'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.crop is string && data.crop.size() >= 1 && data.crop.size() <= 40 &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 30 &&
+        data.note is string && data.note.size() <= 240 &&
+        data.season is string && data.season.size() >= 1 && data.season.size() <= 60 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookmarkItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.itemType in ['SCHEME', 'LISTING', 'QUESTION'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() <= 180 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCropTask(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.crop is string && data.crop.size() >= 1 && data.crop.size() <= 40 &&
+        data.stageTitle is string && data.stageTitle.size() >= 1 && data.stageTitle.size() <= 80 &&
+        data.subtitle is string && data.subtitle.size() <= 160 &&
+        data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 30 &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 50 &&
+        data.completed is bool &&
+        data.remindEnabled is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidListingDraft(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.category in ['PRODUCE', 'SEEDS', 'CATTLE', 'EQUIPMENT'] &&
+        data.title is string && data.title.size() <= 100 &&
+        data.quantity is string && data.quantity.size() <= 40 &&
+        data.quality is string && data.quality.size() <= 40 &&
+        data.price is string && data.price.size() <= 40 &&
+        data.location is string && data.location.size() <= 80 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 6 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSchemeProgress(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.schemeId is string && data.schemeId.size() >= 1 && data.schemeId.size() <= 128 &&
+        data.checkedDocs is list && data.checkedDocs.size() <= 10 && (data.checkedDocs.size() == 0 || data.checkedDocs[0] is string) &&
+        data.reminderSet is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotificationRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.category in ['SCHEMES', 'WEATHER', 'CHAT', 'MARKET'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.subtitle is string && data.subtitle.size() <= 180 &&
+        data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 30 &&
+        data.read is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMarketplaceListing(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+        data.sellerRating is number && data.sellerRating >= 0 && data.sellerRating <= 5 &&
+        data.sellerVerified is bool &&
+        data.category in ['PRODUCE', 'SEEDS', 'CATTLE', 'EQUIPMENT'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.priceDisplay is string && data.priceDisplay.size() >= 1 && data.priceDisplay.size() <= 40 &&
+        data.priceAmount is number && data.priceAmount >= 0 && data.priceAmount <= 10000000 &&
+        data.quantity is string && data.quantity.size() <= 40 &&
+        data.quality is string && data.quality.size() <= 40 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 80 &&
+        data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 500 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.imageKey is string && data.imageKey.size() >= 1 && data.imageKey.size() <= 60 &&
+        data.status in ['ACTIVE', 'SOLD'] &&
+        data.visibility in ['PUBLIC', 'PRIVATE'] &&
+        data.viewsCount is int && data.viewsCount >= 0 &&
+        data.enquiriesCount is int && data.enquiriesCount >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCommunityQuestion(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.cropGroup is string && data.cropGroup.size() >= 1 && data.cropGroup.size() <= 40 &&
+        data.question is string && data.question.size() >= 5 && data.question.size() <= 300 &&
+        data.imageKey is string && data.imageKey.size() <= 60 &&
+        data.answersCount is int && data.answersCount >= 0 &&
+        data.visibility in ['PUBLIC', 'HIDDEN'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidQuestionAnswer(data) {
+      return data.questionId is string && data.questionId.size() >= 1 && data.questionId.size() <= 128 &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorSubtitle is string && data.authorSubtitle.size() <= 80 &&
+        data.mentorBadge is bool &&
+        data.text is string && data.text.size() >= 2 && data.text.size() <= 600 &&
+        data.helpfulCount is int && data.helpfulCount >= 0 &&
+        data.visibility in ['PUBLIC', 'HIDDEN'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSellerReview(data) {
+      return data.fromUserId is string && data.fromUserId.size() >= 1 && data.fromUserId.size() <= 128 &&
+        data.fromUserName is string && data.fromUserName.size() >= 1 && data.fromUserName.size() <= 80 &&
+        data.targetSellerId is string && data.targetSellerId.size() >= 1 && data.targetSellerId.size() <= 128 &&
+        data.targetSellerName is string && data.targetSellerName.size() >= 1 && data.targetSellerName.size() <= 80 &&
+        data.itemLabel is string && data.itemLabel.size() <= 100 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 400 &&
+        data.helpfulCount is int && data.helpfulCount >= 0 &&
+        data.visibility in ['PUBLIC', 'HIDDEN'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatThread(data) {
+      return data.participantIds is list && data.participantIds.size() >= 1 && data.participantIds.size() <= 2 &&
+        data.participantIds[0] is string &&
+        data.peerName is string && data.peerName.size() >= 1 && data.peerName.size() <= 80 &&
+        data.peerRole is string && data.peerRole.size() <= 60 &&
+        data.lastMessage is string && data.lastMessage.size() <= 300 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.participantIds is list && data.participantIds.size() >= 1 && data.participantIds.size() <= 2 &&
+        data.participantIds[0] is string &&
+        data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.messageType in ['TEXT', 'PHOTO', 'VOICE'] &&
+        (!('voiceDuration' in data) || data.voiceDuration == null || (data.voiceDuration is string && data.voiceDuration.size() <= 20)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidModerationReport(data) {
+      return data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+        data.targetType in ['PRICE', 'LISTING', 'POST'] &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.targetTitle is string && data.targetTitle.size() >= 1 && data.targetTitle.size() <= 120 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 300 &&
+        data.status in ['OPEN', 'RESOLVED', 'DISMISSED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVerificationRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.requestType in ['SELLER', 'SHOP'] &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 80 &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. Private User Profile & Subcollections ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().verified == false &&
+        incoming().keys().hasAll(['userId', 'fullName', 'role', 'language', 'district', 'village', 'crops', 'landSizeAcres', 'farmerCategory', 'phonePublic', 'onboardingDone', 'verified', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'fullName', 'role', 'language', 'district', 'village', 'crops', 'landSizeAcres', 'farmerCategory', 'phoneNumber', 'phonePublic', 'onboardingDone', 'verified', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isOwner(userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().verified == existing().verified &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'language', 'district', 'village', 'crops', 'landSizeAcres', 'farmerCategory', 'phoneNumber', 'phonePublic', 'onboardingDone', 'updatedAt'])) ||
+        (isAdmin() &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['verified', 'updatedAt']))
+      );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /expenses/{entryId} {
+        allow get: if isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(entryId) && isOwner(userId) &&
+          isValidExpenseEntry(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'entryType', 'category', 'crop', 'amount', 'dateLabel', 'note', 'season', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'entryType', 'category', 'crop', 'amount', 'dateLabel', 'note', 'season', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(entryId) && isOwner(userId) &&
+          isValidExpenseEntry(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['entryType', 'category', 'crop', 'amount', 'dateLabel', 'note', 'season', 'updatedAt']);
+        allow delete: if isValidId(entryId) && isOwner(userId);
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow get: if isValidId(bookmarkId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(bookmarkId) && isOwner(userId) &&
+          isValidBookmarkItem(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'itemType', 'targetId', 'title', 'subtitle', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'itemType', 'targetId', 'title', 'subtitle', 'createdAt']);
+        allow delete: if isValidId(bookmarkId) && isOwner(userId);
+      }
+
+      match /cropTasks/{taskId} {
+        allow get: if isValidId(taskId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(taskId) && isOwner(userId) &&
+          isValidCropTask(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'crop', 'stageTitle', 'subtitle', 'dateLabel', 'orderIndex', 'completed', 'remindEnabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'crop', 'stageTitle', 'subtitle', 'dateLabel', 'orderIndex', 'completed', 'remindEnabled', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(taskId) && isOwner(userId) &&
+          isValidCropTask(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['stageTitle', 'subtitle', 'dateLabel', 'orderIndex', 'completed', 'remindEnabled', 'updatedAt']);
+        allow delete: if isValidId(taskId) && isOwner(userId);
+      }
+
+      match /drafts/{draftId} {
+        allow get: if isValidId(draftId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(draftId) && isOwner(userId) &&
+          isValidListingDraft(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'category', 'title', 'quantity', 'quality', 'price', 'location', 'description', 'photoCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'title', 'quantity', 'quality', 'price', 'location', 'description', 'photoCount', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(draftId) && isOwner(userId) &&
+          isValidListingDraft(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'quantity', 'quality', 'price', 'location', 'description', 'photoCount', 'updatedAt']);
+        allow delete: if isValidId(draftId) && isOwner(userId);
+      }
+
+      match /schemeProgress/{schemeId} {
+        allow get: if isValidId(schemeId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(schemeId) && isOwner(userId) &&
+          isValidSchemeProgress(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().schemeId == schemeId &&
+          incoming().keys().hasAll(['userId', 'schemeId', 'checkedDocs', 'reminderSet', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'schemeId', 'checkedDocs', 'reminderSet', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(schemeId) && isOwner(userId) &&
+          isValidSchemeProgress(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().schemeId == existing().schemeId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['checkedDocs', 'reminderSet', 'updatedAt']);
+        allow delete: if isValidId(schemeId) && isOwner(userId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(notifId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(notifId) && isOwner(userId) &&
+          isValidNotificationRecord(incoming()) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll(['userId', 'category', 'title', 'subtitle', 'timeLabel', 'read', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'category', 'title', 'subtitle', 'timeLabel', 'read', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(notifId) && isOwner(userId) &&
+          isValidNotificationRecord(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+        allow delete: if isValidId(notifId) && isOwner(userId);
+      }
+    }
+
+    // --- 2. Marketplace Listings ---
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && isSignedIn() && (
+        existing().visibility == 'PUBLIC' || existing().sellerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().visibility == 'PUBLIC' || existing().sellerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(listingId) && isSignedIn() &&
+        isValidMarketplaceListing(incoming()) &&
+        incoming().sellerId == request.auth.uid &&
+        incoming().status == 'ACTIVE' &&
+        incoming().viewsCount == 0 &&
+        incoming().enquiriesCount == 0 &&
+        incoming().keys().hasAll(['sellerId', 'sellerName', 'sellerRating', 'sellerVerified', 'category', 'title', 'priceDisplay', 'priceAmount', 'quantity', 'quality', 'location', 'distanceKm', 'description', 'imageKey', 'status', 'visibility', 'viewsCount', 'enquiriesCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['sellerId', 'sellerName', 'sellerRating', 'sellerVerified', 'category', 'title', 'priceDisplay', 'priceAmount', 'quantity', 'quality', 'location', 'distanceKm', 'description', 'imageKey', 'status', 'visibility', 'viewsCount', 'enquiriesCount', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(listingId) && isSignedIn() && isValidMarketplaceListing(incoming()) && (
+        (existing().sellerId == request.auth.uid &&
+          existing().status != 'SOLD' &&
+          incoming().sellerId == existing().sellerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().sellerVerified == existing().sellerVerified &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'priceDisplay', 'priceAmount', 'quantity', 'quality', 'location', 'description', 'status', 'visibility', 'updatedAt'])) ||
+        (isAdmin() &&
+          incoming().sellerId == existing().sellerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'visibility', 'sellerVerified', 'updatedAt']))
+      );
+      allow delete: if isValidId(listingId) && isSignedIn() && (
+        existing().sellerId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- 3. Community Questions & Answers ---
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && isSignedIn() && (
+        existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(questionId) && isSignedIn() &&
+        isValidCommunityQuestion(incoming()) &&
+        incoming().authorId == request.auth.uid &&
+        incoming().answersCount == 0 &&
+        incoming().visibility == 'PUBLIC' &&
+        incoming().keys().hasAll(['authorId', 'authorName', 'cropGroup', 'question', 'imageKey', 'answersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['authorId', 'authorName', 'cropGroup', 'question', 'imageKey', 'answersCount', 'visibility', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(questionId) && isSignedIn() && isValidCommunityQuestion(incoming()) && (
+        (existing().authorId == request.auth.uid &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['question', 'cropGroup', 'updatedAt'])) ||
+        (incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().answersCount == existing().answersCount + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['answersCount', 'updatedAt'])) ||
+        (isAdmin() &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt']))
+      );
+      allow delete: if isValidId(questionId) && isSignedIn() && (
+        existing().authorId == request.auth.uid || isAdmin()
+      );
+
+      match /answers/{answerId} {
+        allow get: if isValidId(answerId) && isSignedIn() && (
+          existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid || isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid || isAdmin()
+        );
+        allow create: if isValidId(answerId) && isSignedIn() &&
+          isValidQuestionAnswer(incoming()) &&
+          incoming().questionId == questionId &&
+          incoming().authorId == request.auth.uid &&
+          incoming().helpfulCount == 0 &&
+          incoming().visibility == 'PUBLIC' &&
+          exists(/databases/$(database)/documents/questions/$(questionId)) &&
+          incoming().keys().hasAll(['questionId', 'authorId', 'authorName', 'authorSubtitle', 'mentorBadge', 'text', 'helpfulCount', 'visibility', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['questionId', 'authorId', 'authorName', 'authorSubtitle', 'mentorBadge', 'text', 'helpfulCount', 'visibility', 'createdAt', 'updatedAt']);
+        allow update: if isValidId(answerId) && isSignedIn() && isValidQuestionAnswer(incoming()) && (
+          (incoming().authorId == existing().authorId &&
+            incoming().questionId == existing().questionId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().helpfulCount == existing().helpfulCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().authorId == existing().authorId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt']))
+        );
+        allow delete: if isValidId(answerId) && isSignedIn() && (
+          existing().authorId == request.auth.uid || isAdmin()
+        );
+      }
+    }
+
+    // --- 4. Seller Reviews ---
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && isSignedIn() && (
+        existing().visibility == 'PUBLIC' || existing().fromUserId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().visibility == 'PUBLIC' || existing().fromUserId == request.auth.uid || isAdmin()
+      );
+      allow create: if isValidId(reviewId) && isSignedIn() &&
+        isValidSellerReview(incoming()) &&
+        incoming().fromUserId == request.auth.uid &&
+        incoming().helpfulCount == 0 &&
+        incoming().visibility == 'PUBLIC' &&
+        incoming().keys().hasAll(['fromUserId', 'fromUserName', 'targetSellerId', 'targetSellerName', 'itemLabel', 'rating', 'comment', 'helpfulCount', 'visibility', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['fromUserId', 'fromUserName', 'targetSellerId', 'targetSellerName', 'itemLabel', 'rating', 'comment', 'helpfulCount', 'visibility', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(reviewId) && isSignedIn() && isValidSellerReview(incoming()) && (
+        (incoming().fromUserId == existing().fromUserId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().helpfulCount == existing().helpfulCount + 1 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['helpfulCount', 'updatedAt'])) ||
+        (isAdmin() &&
+          incoming().fromUserId == existing().fromUserId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt']))
+      );
+      allow delete: if isValidId(reviewId) && isSignedIn() && (
+        existing().fromUserId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- 5. Participant-Scoped Direct Chats ---
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && isSignedIn() && (request.auth.uid in existing().participantIds);
+      allow list: if isSignedIn() && (request.auth.uid in existing().participantIds);
+      allow create: if isValidId(chatId) && isSignedIn() &&
+        isValidChatThread(incoming()) &&
+        (request.auth.uid in incoming().participantIds) &&
+        incoming().keys().hasAll(['participantIds', 'peerName', 'peerRole', 'lastMessage', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['participantIds', 'peerName', 'peerRole', 'lastMessage', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(chatId) && isSignedIn() &&
+        isValidChatThread(incoming()) &&
+        (request.auth.uid in existing().participantIds) &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(messageId) && isSignedIn() && (request.auth.uid in existing().participantIds);
+        allow list: if isSignedIn() && (request.auth.uid in existing().participantIds);
+        allow create: if isValidId(messageId) && isSignedIn() &&
+          isValidChatMessage(incoming()) &&
+          incoming().senderId == request.auth.uid &&
+          (request.auth.uid in incoming().participantIds) &&
+          exists(/databases/$(database)/documents/chats/$(chatId)) &&
+          incoming().keys().hasAll(['participantIds', 'senderId', 'senderName', 'text', 'messageType', 'createdAt']) &&
+          incoming().keys().hasOnly(['participantIds', 'senderId', 'senderName', 'text', 'messageType', 'voiceDuration', 'createdAt']);
+      }
+    }
+
+    // --- 6. Moderation Reports & Verification Queue ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        isValidModerationReport(incoming()) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'targetTitle', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'targetTitle', 'reason', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(reportId) && isAdmin() &&
+        isValidModerationReport(incoming()) &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    match /verificationRequests/{reqId} {
+      allow get: if isValidId(reqId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reqId) && isSignedIn() &&
+        isValidVerificationRequest(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['userId', 'displayName', 'requestType', 'location', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'requestType', 'location', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isValidId(reqId) && isAdmin() &&
+        isValidVerificationRequest(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isOwner(adminUid);
+      allow list, write: if false;
+    }
+  }
+}
