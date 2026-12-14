@@ -88,14 +88,18 @@ import com.example.data.MandiCommodity
 import com.example.data.SeedCatalog
 import com.example.data.UserProfile
 import com.example.data.WeatherDay
+import com.example.ui.components.AnimatedRainCloudIcon
 import com.example.ui.components.OfflineBanner
+import com.example.ui.components.OrganicWaveBandShape
 import com.example.ui.components.PhotoAsset
 import com.example.ui.components.ThulirBadgeChip
 import com.example.ui.components.ThulirCard
+import com.example.ui.components.ThulirElevatedCard
 import com.example.ui.components.ThulirOutlinedPillButton
 import com.example.ui.components.ThulirPrimaryPillButton
 import com.example.ui.components.ThulirTopBar
 import com.example.ui.theme.CanvasWhite
+import com.example.ui.theme.DeepGreen
 import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.HarvestYellow
@@ -175,7 +179,8 @@ fun FarmServicesScreen(
             item {
                 Surface(
                     shape = CircleShape,
-                    color = colors.cardBorder.copy(alpha = 0.55f),
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(modifier = Modifier.padding(4.dp)) {
@@ -186,8 +191,8 @@ fun FarmServicesScreen(
                             val active = selectedTab == idx
                             Surface(
                                 shape = CircleShape,
-                                color = if (active) colors.card else Color.Transparent,
-                                shadowElevation = if (active) 2.dp else 0.dp,
+                                color = if (active) LimeAccent else Color.Transparent,
+                                shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(CircleShape)
@@ -199,9 +204,9 @@ fun FarmServicesScreen(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
                                         ),
-                                        color = if (active) colors.textPrimary else colors.textSecondary,
+                                        color = if (active) TextCharcoal else colors.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -684,16 +689,16 @@ fun WeatherAndMandiScreen(
                 }
             }
 
-            // Hero Weather Card
+            // Hero Weather Card matching Home organic paddy weather hero
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(142.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .height(172.dp)
+                        .clip(OrganicWaveBandShape(topWaveDp = 12.dp, bottomWaveDp = 16.dp))
                 ) {
                     PhotoAsset(
-                        imageKey = "weather_hills",
+                        imageKey = "splash_sunrise",
                         contentDescription = "Weather forecast",
                         modifier = Modifier.fillMaxSize()
                     )
@@ -701,11 +706,11 @@ fun WeatherAndMandiScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.verticalGradient(
+                                Brush.horizontalGradient(
                                     listOf(
-                                        Color(0xCC11261C),
-                                        Color(0xB8183426),
-                                        Color(0xDC0F2218)
+                                        DeepGreen.copy(alpha = 0.88f),
+                                        DeepGreen.copy(alpha = 0.62f),
+                                        DeepGreen.copy(alpha = 0.28f)
                                     )
                                 )
                             )
@@ -713,13 +718,13 @@ fun WeatherAndMandiScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(18.dp),
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
                                 if (isOffline) {
@@ -739,21 +744,19 @@ fun WeatherAndMandiScreen(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                 }
-                                Text(
-                                    text = "28°C",
-                                    style = MaterialTheme.typography.headlineLarge.copy(
-                                        fontSize = 36.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = CanvasWhite
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "28°C",
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontSize = 38.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = CanvasWhite
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    AnimatedRainCloudIcon(modifier = Modifier.size(38.dp), tint = CanvasWhite)
+                                }
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.WaterDrop,
-                                contentDescription = "Rain likely",
-                                tint = CanvasWhite.copy(alpha = 0.92f),
-                                modifier = Modifier.size(34.dp)
-                            )
                         }
                         Column {
                             Text(
@@ -762,14 +765,14 @@ fun WeatherAndMandiScreen(
                                 } else {
                                     if (lang == "ta") "மாலை 4 மணிக்கு மேல் மழை வாய்ப்பு" else "Rain likely after 4 pm"
                                 },
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = CanvasWhite
                             )
                             if (!isOffline) {
                                 Text(
                                     text = if (lang == "ta") "70% வாய்ப்பு · அறுவடை தானியங்களை மூடி வைக்கவும்." else "70% chance · Cover harvested grain.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = CanvasWhite.copy(alpha = 0.85f)
+                                    color = CanvasWhite.copy(alpha = 0.90f)
                                 )
                             }
                         }

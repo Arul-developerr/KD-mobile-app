@@ -2,6 +2,14 @@ package com.example
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.SystemIntent
 import com.example.ai.TtsManager
 import com.example.data.AppPreferences
 import com.example.data.ListingDraft
@@ -72,9 +81,10 @@ import com.example.ui.screens.SchemesHubScreen
 import com.example.ui.screens.SeasonFinancesScreen
 import com.example.ui.screens.SellerReviewsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.buddy.BuddyLiveContext
 import com.example.ui.screens.ShopDetailScreen
 import com.example.ui.screens.SplashScreen
-import com.example.ui.screens.VoiceAssistantScreen
+import com.example.ui.screens.ThulirBuddyScreen
 import com.example.ui.screens.WeatherAndMandiScreen
 import com.example.ui.screens.WelcomeCarouselScreen
 import com.example.ui.theme.LocalThulirColors
@@ -310,6 +320,11 @@ private fun AuthenticatedThulirShell(
     val adminReports by viewModel.adminReports.collectAsStateWithLifecycle()
     val voiceAiState by viewModel.voiceAiState.collectAsStateWithLifecycle()
     val voiceTranscript by viewModel.voiceTranscript.collectAsStateWithLifecycle()
+    val buddyDraftText by viewModel.buddyDraftText.collectAsStateWithLifecycle()
+    val pendingBuddyQuery by viewModel.pendingBuddyQuery.collectAsStateWithLifecycle()
+    val voiceHistory by viewModel.voiceHistory.collectAsStateWithLifecycle()
+    val buddySessions by viewModel.buddySessions.collectAsStateWithLifecycle()
+    val activeBuddySessionId by viewModel.activeBuddySessionId.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(toastMessage) {
@@ -416,58 +431,89 @@ private fun AuthenticatedThulirShell(
 
             Scaffold(
                 containerColor = colors.warmSurface,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = {
-                    if (!isExpanded && showNavigationChrome) {
-                        ThulirBottomNavBar(
-                            selectedTab = activeTab,
-                            onSelectTab = { selectTab(it) }
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.padding(
+                            bottom = if (!isExpanded && showNavigationChrome) 92.dp else 8.dp
                         )
-                    }
+                    )
                 }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = innerPadding.calculateBottomPadding()),
-                    contentAlignment = Alignment.TopCenter
-                ) {
+            ) { _ ->
+                val dockReservePadding = if (!isExpanded && showNavigationChrome) 92.dp else 0.dp
+                val usesFloatingOverlayScroll = currentRoute is AppRoute.TabRoot
+
+                Box(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .widthIn(max = 720.dp)
                             .fillMaxSize()
+                            .padding(bottom = if (usesFloatingOverlayScroll) 0.dp else dockReservePadding),
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        when (val route = currentRoute) {
-                            is AppRoute.TabRoot -> {
-                                when (route.tab) {
-                                    MainTab.HOME -> HomeDashboardScreen(
-                                        profile = profile,
-                                        schemeProgress = schemeProgressMap["paddy_seed_support"],
-                                        unreadCount = notifications.count { !it.read },
-                                        isOffline = isOffline,
-                                        isAdmin = viewModel.isAdminUser,
-                                        onRetrySync = { viewModel.refreshConnectivity() },
-                                        onOpenProfile = { navigate(AppRoute.FarmerProfile) },
-                                        onOpenNotifications = { navigate(AppRoute.Notifications) },
-                                        onOpenWeatherMandi = { navigate(AppRoute.WeatherAndMandi) },
-                                        onOpenSchemeDetail = { id -> navigate(AppRoute.SchemeDetail(id)) },
-                                        onOpenSchemesTab = { selectTab(MainTab.SCHEMES) },
-                                        onOpenPriceCompare = { navigate(AppRoute.ComparePrices) },
-                                        onOpenCreateListing = { navigate(AppRoute.CreateListing()) },
-                                        onOpenMarketCategory = { cat -> selectTab(MainTab.MARKET, cat) },
-                                        onOpenFarmServices = { navigate(AppRoute.FarmServices) },
-                                        onOpenCropCalendar = { navigate(AppRoute.CropCalendar) },
-                                        onOpenAdmin = { navigate(AppRoute.AdminDashboard) },
-                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) }
-                                    )
+                        AnimatedContent(
+                            targetState = currentRoute,
+                            transitionSpec = {
+                                val enteringBuddy = targetState is AppRoute.VoiceAssistant
+                                val exitingBuddy = initialState is AppRoute.VoiceAssistant
+                                when {
+                                    enteringBuddy -> {
+                                        (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                            slideInVertically(tween(250, easing = FastOutSlowInEasing)) { it / 14 }) togetherWith
+                                            fadeOut(tween(180))
+                                    }
+                                    exitingBuddy -> {
+                                        fadeIn(tween(200)) togetherWith
+                                            (fadeOut(tween(220, easing = FastOutSlowInEasing)) +
+                                                slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { it / 14 })
+                                    }
+                                    else -> fadeIn(tween(140)) togetherWith fadeOut(tween(120))
+                                }
+                            },
+                            label = "thulir_route_transition",
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(max = 720.dp)
+                                .fillMaxSize()
+                        ) { route ->
+                            when (route) {
+                                is AppRoute.TabRoot -> {
+                                    when (route.tab) {
+                                        MainTab.HOME -> HomeDashboardScreen(
+                                            profile = profile,
+                                            schemeProgress = schemeProgressMap["paddy_seed_support"],
+                                            unreadCount = notifications.count { !it.read },
+                                            isOffline = isOffline,
+                                            isAdmin = viewModel.isAdminUser,
+                                            onRetrySync = { viewModel.refreshConnectivity() },
+                                            onOpenProfile = { navigate(AppRoute.FarmerProfile) },
+                                            onOpenNotifications = { navigate(AppRoute.Notifications) },
+                                            onOpenWeatherMandi = { navigate(AppRoute.WeatherAndMandi) },
+                                            onOpenSchemeDetail = { id -> navigate(AppRoute.SchemeDetail(id)) },
+                                            onOpenSchemesTab = { selectTab(MainTab.SCHEMES) },
+                                            onOpenPriceCompare = { navigate(AppRoute.ComparePrices) },
+                                            onOpenCreateListing = { navigate(AppRoute.CreateListing()) },
+                                            onOpenMarketCategory = { cat -> selectTab(MainTab.MARKET, cat) },
+                                            onOpenFarmServices = { navigate(AppRoute.FarmServices) },
+                                            onOpenCropCalendar = { navigate(AppRoute.CropCalendar) },
+                                            onOpenAdmin = { navigate(AppRoute.AdminDashboard) },
+                                            onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) },
+                                            eligibilityInput = eligibilityInput,
+                                            cropTasks = cropTasks,
+                                            bottomDockPadding = dockReservePadding
+                                        )
 
                                     MainTab.SCHEMES -> SchemesHubScreen(
                                         eligibilityInput = eligibilityInput,
                                         onOpenSaved = { navigate(AppRoute.SavedItems) },
                                         onStartEligibility = { navigate(AppRoute.EligibilityWizard) },
                                         onOpenSchemeDetail = { id -> navigate(AppRoute.SchemeDetail(id)) },
-                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) }
+                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) },
+                                        onToggleLanguage = {
+                                            val next = if (settings.language == "ta") "en" else "ta"
+                                            scope.launch { appPreferences.setLanguage(next) }
+                                            viewModel.showToast(if (next == "ta") "மொழி: தமிழ்" else "Language: English")
+                                        },
+                                        bottomDockPadding = dockReservePadding
                                     )
 
                                     MainTab.MARKET -> MarketplaceScreen(
@@ -483,7 +529,8 @@ private fun AuthenticatedThulirShell(
                                         onToggleSave = { item ->
                                             viewModel.toggleBookmark("LISTING", item.id, item.title, "${item.priceDisplay} · ${item.location}")
                                         },
-                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) }
+                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) },
+                                        bottomDockPadding = dockReservePadding
                                     )
 
                                     MainTab.COMMUNITY -> CommunityHubScreen(
@@ -495,7 +542,10 @@ private fun AuthenticatedThulirShell(
                                             viewModel.toggleBookmark("QUESTION", q.id, q.question, "${q.authorName} · ${q.cropGroup}")
                                         },
                                         onAskQuestion = { group, text -> viewModel.postQuestion(group, text) },
-                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) }
+                                        onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) },
+                                        onOpenNotifications = { navigate(AppRoute.Notifications) },
+                                        unreadCount = notifications.count { !it.read },
+                                        bottomDockPadding = dockReservePadding
                                     )
 
                                     MainTab.FARM -> SeasonFinancesScreen(
@@ -506,7 +556,8 @@ private fun AuthenticatedThulirShell(
                                         onOpenWeatherMandi = { navigate(AppRoute.WeatherAndMandi) },
                                         onOpenFarmServices = { navigate(AppRoute.FarmServices) },
                                         onOpenPriceCompare = { navigate(AppRoute.ComparePrices) },
-                                        onOpenProfile = { navigate(AppRoute.FarmerProfile) }
+                                        onOpenProfile = { navigate(AppRoute.FarmerProfile) },
+                                        bottomDockPadding = dockReservePadding
                                     )
                                 }
                             }
@@ -523,7 +574,12 @@ private fun AuthenticatedThulirShell(
                                 onBack = { popBack() },
                                 onComplete = { result ->
                                     viewModel.updateEligibility(result.copy(completed = true))
-                                    viewModel.showToast("Matched schemes updated for ${result.district}")
+                                    val msg = if (settings.language == "ta") {
+                                        "பொருத்தமான திட்டங்கள் புதுப்பிக்கப்பட்டன"
+                                    } else {
+                                        "Matched schemes updated for ${result.district}"
+                                    }
+                                    viewModel.showToast(msg)
                                     popBack()
                                 }
                             )
@@ -532,6 +588,7 @@ private fun AuthenticatedThulirShell(
                                 val scheme = SeedCatalog.schemes.firstOrNull { it.id == route.schemeId } ?: SeedCatalog.schemes.first()
                                 SchemeDetailScreen(
                                     schemeId = route.schemeId,
+                                    eligibilityInput = eligibilityInput,
                                     progress = schemeProgressMap[route.schemeId],
                                     saved = viewModel.isBookmarked("SCHEME", route.schemeId),
                                     onToggleDoc = { doc -> viewModel.toggleSchemeDoc(route.schemeId, doc) },
@@ -704,7 +761,9 @@ private fun AuthenticatedThulirShell(
                                 onOpenMyListings = { navigate(AppRoute.MyListings) },
                                 onOpenListing = { id -> navigate(AppRoute.ListingDetail(id)) },
                                 onMarkSold = { id -> viewModel.markListingSold(id) },
-                                onOpenAdmin = { navigate(AppRoute.AdminDashboard) }
+                                onOpenAdmin = { navigate(AppRoute.AdminDashboard) },
+                                cropTasks = cropTasks,
+                                schemeProgressCount = schemeProgressMap.values.sumOf { it.checkedDocs.size }
                             )
 
                             AppRoute.Settings -> SettingsScreen(
@@ -756,21 +815,91 @@ private fun AuthenticatedThulirShell(
                                 onOpenSchemes = { selectTab(MainTab.SCHEMES) }
                             )
 
-                            AppRoute.VoiceAssistant -> VoiceAssistantScreen(
-                                transcript = voiceTranscript,
+                            AppRoute.VoiceAssistant -> ThulirBuddyScreen(
+                                liveContext = BuddyLiveContext(
+                                    profile = profile,
+                                    expenses = expenses,
+                                    cropTasks = cropTasks,
+                                    eligibilityInput = eligibilityInput,
+                                    isOffline = isOffline,
+                                    lastSyncLabel = settings.lastSyncLabel
+                                ),
+                                language = settings.language,
+                                draftText = buddyDraftText,
+                                voiceTranscript = voiceTranscript,
+                                pendingQuery = pendingBuddyQuery,
                                 aiState = voiceAiState,
-                                onTranscriptChange = { viewModel.setVoiceTranscript(it) },
-                                onListeningChange = { viewModel.setVoiceListening(it) },
-                                onAskGemini = { query, voiceLang ->
-                                    viewModel.askVoiceAssistant(query, voiceLang) { answer ->
-                                        ttsManager.speak(answer, voiceLang)
+                                turns = voiceHistory,
+                                sessions = buddySessions,
+                                activeSessionId = activeBuddySessionId,
+                                onSelectLanguage = { newLang ->
+                                    scope.launch { appPreferences.setLanguage(newLang) }
+                                    viewModel.showToast(if (newLang == "ta") "மொழி: தமிழ்" else "Language: English")
+                                },
+                                onDraftChange = { viewModel.setBuddyDraftText(it) },
+                                onVoiceTranscriptChange = { viewModel.setVoiceTranscript(it) },
+                                onSendMessage = { query, autoSpeak ->
+                                    val activeLang = settings.language
+                                    viewModel.askVoiceAssistant(query, activeLang) { answer ->
+                                        if (autoSpeak) {
+                                            ttsManager.speak(answer, activeLang)
+                                        }
                                     }
                                 },
+                                onStartNewConversation = { viewModel.startNewBuddyConversation() },
+                                onSelectSession = { sessionId -> viewModel.selectBuddyConversation(sessionId) },
+                                onSpeakText = { textToRead ->
+                                    ttsManager.speak(textToRead, settings.language)
+                                },
                                 onStopTts = { ttsManager.stop() },
+                                onShowToast = { msg -> viewModel.showToast(msg) },
+                                onOpenComparePrices = {
+                                    ttsManager.stop()
+                                    popBack()
+                                    navigate(AppRoute.ComparePrices)
+                                },
+                                onOpenWeatherMandi = {
+                                    ttsManager.stop()
+                                    popBack()
+                                    navigate(AppRoute.WeatherAndMandi)
+                                },
+                                onOpenSchemeDetail = { schemeId ->
+                                    ttsManager.stop()
+                                    popBack()
+                                    navigate(AppRoute.SchemeDetail(schemeId))
+                                },
+                                onOpenSchemesTab = {
+                                    ttsManager.stop()
+                                    selectTab(MainTab.SCHEMES)
+                                },
+                                onOpenFarmTab = {
+                                    ttsManager.stop()
+                                    selectTab(MainTab.FARM)
+                                },
+                                onOpenCropCalendar = {
+                                    ttsManager.stop()
+                                    popBack()
+                                    navigate(AppRoute.CropCalendar)
+                                },
                                 onBack = {
+                                    ttsManager.stop()
                                     viewModel.resetVoiceAssistant()
                                     popBack()
                                 }
+                            )
+                        }
+                    }
+                }
+
+                    if (!isExpanded && showNavigationChrome) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .widthIn(max = 520.dp)
+                        ) {
+                            ThulirBottomNavBar(
+                                selectedTab = activeTab,
+                                onSelectTab = { selectTab(it) }
                             )
                         }
                     }

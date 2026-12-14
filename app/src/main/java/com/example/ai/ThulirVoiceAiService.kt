@@ -1,12 +1,16 @@
 package com.example.ai
 
 import android.util.Log
+import com.example.data.CropTask
+import com.example.data.ExpenseEntry
 import com.example.data.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
@@ -19,6 +23,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 
 private const val TAG = "ThulirVoiceAi"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
@@ -38,6 +43,61 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "deadline exceeded",
 )
 
+enum class SystemIntent(
+    val titleEn: String,
+    val titleTa: String,
+    val actionLabelEn: String,
+    val actionLabelTa: String
+) {
+    MANDI_PRICES("Mandi Prices", "மண்டி விலை", "Open Weather & Mandi", "மண்டி விலையைப் பார்"),
+    WEATHER_ALERT("Weather Forecast", "வானிலை எச்சரிக்கை", "Open Weather & Mandi", "வானிலையைப் பார்"),
+    GOVT_SCHEMES("Government Schemes", "அரசு திட்டங்கள்", "Open Schemes Hub", "திட்டங்களைப் பார்"),
+    INPUT_PRICES("Local Shop Prices", "உள்ளூர் கடை விலை", "Compare Shop Prices", "விலைகளை ஒப்பிடு"),
+    MARKETPLACE("Direct Marketplace", "நேரடி சந்தை", "Open Marketplace", "சந்தையைத் திற"),
+    CROP_CALENDAR("Crop Calendar", "பயிர் நாட்காட்டி", "Open Crop Calendar", "பயிர் நாட்காட்டி"),
+    FARM_FINANCES("Season Finances", "பண்ணை கணக்கு", "Open Season Finances", "பண்ணை கணக்கு"),
+    FARM_SERVICES("Equipment & Labour", "இயந்திரம் & தொழிலாளர்", "Open Farm Services", "சேவைகளைப் பார்"),
+    COMMUNITY_HELP("Farmer Community", "விவசாயிகள் சமூகம்", "Ask Community Mentors", "சமூகத்தில் கேள்"),
+    GENERAL_AGRI("Agri Advisory", "வேளாண் ஆலோசனை", "Explore Schemes", "திட்டங்களைப் பார்");
+
+    companion object {
+        fun fromWireName(value: String?): SystemIntent =
+            entries.firstOrNull { it.name.equals(value?.trim(), ignoreCase = true) } ?: GENERAL_AGRI
+    }
+}
+
+data class SystemInterpretation(
+    val detectedLanguage: String,
+    val englishInterpretation: String,
+    val tamilInterpretation: String,
+    val intent: SystemIntent,
+    val systemSummary: String,
+    val entities: List<String>
+)
+
+data class VoiceConversationTurn(
+    val id: String,
+    val query: String,
+    val answer: String,
+    val language: String,
+    val interpretation: SystemInterpretation? = null,
+    val timestampLabel: String = ""
+)
+
+data class BuddyConversationSession(
+    val id: String,
+    val title: String,
+    val updatedAtLabel: String,
+    val turns: List<VoiceConversationTurn>
+)
+
+sealed interface InterpretationState {
+    data object Idle : InterpretationState
+    data object Loading : InterpretationState
+    data class Ready(val interpretation: SystemInterpretation) : InterpretationState
+    data class Error(val message: String) : InterpretationState
+}
+
 sealed interface VoiceAiState {
     data object Idle : VoiceAiState
     data object Listening : VoiceAiState
@@ -49,23 +109,60 @@ sealed interface VoiceAiState {
 
 class ThulirVoiceAiService {
 
-    private val systemPrompt = content {
+    private val assistantSystemPrompt = content {
         text(
             """
-            You are Thulir (துளிர்), a warm, practical bilingual Tamil and English agricultural assistant for small and marginal farmers in Tamil Nadu.
+            You are Thulir (துளிர்), a warm, practical bilingual Tamil and English agricultural assistant inside the Thulir Android app for small and marginal farmers in Tamil Nadu.
             Rules:
-            - Respond in the same language the farmer used (Tamil if the question has Tamil script or language is 'ta', otherwise clear simple English).
-            - Keep responses concise (3-5 short practical sentences) so they sound natural when read aloud by Text-to-Speech.
-            - Use grounded local context when answering about today's Thanjavur mandi prices (Paddy Common ₹2,350/quintal up ₹50, Fresh Tomatoes ₹28/kg, Poovan Banana ₹32/kg), local shops (Cauvery Agro ADT 43 paddy seed ₹480/5kg, Neem oil ₹180/500ml), weather (28°C, rain likely after 4 pm — advise covering harvested grain), and active schemes (Paddy seed support closing in 3 days, Crop insurance closing in 9 days, Micro-irrigation support up to 100% subsidy).
-            - Avoid markdown symbols (*, #, bullet hyphens) so spoken audio reads smoothly.
+            - Respond in the same language the farmer used (natural spoken Tamil if the query contains Tamil script, Tanglish, or preferred language is 'ta'; clear simple English otherwise).
+            - Keep answers concise (3-5 short practical sentences) so they sound natural when read aloud by Text-to-Speech.
+            - Use grounded local context from the Thulir system when answering:
+              • Thanjavur mandi prices: Paddy Common ₹2,350/quintal (up ₹50 today), Fresh Tomatoes ₹28/kg (up ₹2), Poovan Banana ₹32/kg (stable).
+              • Local agro shops: Cauvery Agro (ADT 43 paddy seed ₹480/5kg, Neem oil ₹180/500ml, Chlorpyrifos ₹420/L), Green Field Seeds (ADT 43 ₹510/5kg), Delta Farm Store (ADT 43 ₹525/5kg).
+              • Weather in Kandiyur/Thanjavur: 28°C today, 70% rain likely after 4 pm — advise covering harvested grain and postponing foliar spraying.
+              • Active schemes: Paddy seed support (State, up to ₹1,200/acre, closes in 3 days), PMFBY Crop insurance (Central, 1.5% premium, closes in 9 days), Micro-irrigation drip subsidy (State, up to 100%, closes in 14 days), PM-KISAN (₹6,000/year).
+              • App features you can guide farmers to: Schemes eligibility checker, Community mentors, Local price comparison, Direct produce/seed/cattle marketplace, Equipment rental & farm labour finder, Crop calendar, and Season expense tracker.
+            - Do NOT use markdown symbols (*, #, **, bullet dashes) so spoken Tamil and English TTS audio reads smoothly.
             """.trimIndent()
         )
     }
 
-    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private val interpreterSystemPrompt = content {
+        text(
+            """
+            You are the Thulir App System Interpreter. Given a farmer's spoken or typed query in Tamil, English, or Tanglish (Tamil written in Latin letters), translate and interpret what the farmer is asking for the Thulir agricultural system.
+            Return ONLY JSON matching the schema:
+            - detectedLanguage: "Tamil", "English", or "Tanglish (Tamil + English)"
+            - englishInterpretation: concise, accurate English meaning of the farmer's query
+            - tamilInterpretation: concise, natural Tamil translation of the farmer's query
+            - systemIntent: one of MANDI_PRICES, WEATHER_ALERT, GOVT_SCHEMES, INPUT_PRICES, MARKETPLACE, CROP_CALENDAR, FARM_FINANCES, FARM_SERVICES, COMMUNITY_HELP, GENERAL_AGRI
+            - systemSummary: 1 short sentence explaining what Thulir system module and live farm data will be used to answer the farmer
+            - entities: 1 to 4 short tags extracted from the query (crop, district, topic, or metric)
+            """.trimIndent()
+        )
+    }
+
+    private val interpretationSchema = Schema.obj(
+        properties = mapOf(
+            "detectedLanguage" to Schema.string(description = "Detected input language"),
+            "englishInterpretation" to Schema.string(description = "Clear English interpretation of the query"),
+            "tamilInterpretation" to Schema.string(description = "Clear Tamil interpretation of the query"),
+            "systemIntent" to Schema.enumeration(
+                values = SystemIntent.entries.map { it.name },
+                description = "Mapped Thulir app module intent"
+            ),
+            "systemSummary" to Schema.string(description = "One-sentence explanation of how Thulir interprets this query"),
+            "entities" to Schema.array(
+                items = Schema.string(),
+                description = "Short extracted agricultural keywords"
+            )
+        )
+    )
+
+    private fun createAssistantModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
-            systemInstruction = systemPrompt,
+            systemInstruction = assistantSystemPrompt,
             generationConfig = generationConfig {
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
@@ -73,13 +170,36 @@ class ThulirVoiceAiService {
             }
         )
 
-    private val primaryModel by lazy {
+    private fun createInterpreterModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            systemInstruction = interpreterSystemPrompt,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = interpretationSchema
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            }
+        )
+
+    private val primaryAssistantModel by lazy {
         // gemini-4-hydrogen requires ThinkingLevel.LOW (rejects MINIMAL with HTTP 400)
-        createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+        createAssistantModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
     }
 
-    private val fallbackModel by lazy {
-        createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    private val fallbackAssistantModel by lazy {
+        createAssistantModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private val primaryInterpreterModel by lazy {
+        // Ultra-fast interactive structured interpretation on flash-lite, with hydrogen fallback
+        createInterpreterModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private val fallbackInterpreterModel by lazy {
+        createInterpreterModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -93,25 +213,140 @@ class ThulirVoiceAiService {
         return false
     }
 
-    fun askStream(query: String, profile: UserProfile, language: String): Flow<VoiceAiState> = flow {
+    private suspend fun <T> runWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            Log.w(TAG, "Primary model hit transient error; falling back", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+    }
+
+    suspend fun interpretForSystem(
+        query: String,
+        profile: UserProfile,
+        language: String
+    ): Result<SystemInterpretation> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter or speak a question to interpret."))
+        }
+
+        val prompt = buildString {
+            append("Farmer profile: Village=${profile.village}, District=${profile.district}, ")
+            append("Crops=${profile.crops.joinToString(", ")}, Land=${profile.landSizeAcres} acres, ")
+            append("Selected voice/UI language=${if (language == "ta") "Tamil" else "English"}.\n")
+            append("Query to interpret: $trimmed")
+        }
+
+        return try {
+            val jsonString = runWithFallback(
+                primary = primaryInterpreterModel,
+                fallback = fallbackInterpreterModel
+            ) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+
+            if (jsonString.isBlank()) {
+                return Result.failure(IllegalStateException("Empty system interpretation response."))
+            }
+
+            val json = JSONObject(jsonString)
+            val entitiesArray = json.optJSONArray("entities")
+            val entities = buildList {
+                if (entitiesArray != null) {
+                    for (i in 0 until entitiesArray.length()) {
+                        val value = entitiesArray.optString(i).trim()
+                        if (value.isNotEmpty()) add(value)
+                    }
+                }
+            }.take(4)
+
+            Result.success(
+                SystemInterpretation(
+                    detectedLanguage = json.optString("detectedLanguage", if (language == "ta") "Tamil" else "English"),
+                    englishInterpretation = json.optString("englishInterpretation", trimmed),
+                    tamilInterpretation = json.optString("tamilInterpretation", trimmed),
+                    intent = SystemIntent.fromWireName(json.optString("systemIntent")),
+                    systemSummary = json.optString(
+                        "systemSummary",
+                        "Matched against Thulir local farm data for ${profile.district}."
+                    ),
+                    entities = entities
+                )
+            )
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "System interpretation timed out", e)
+            Result.failure(IllegalStateException("System interpretation timed out. Please try again."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "System interpretation failed", e)
+            Result.failure(e)
+        }
+    }
+
+    fun askStream(
+        query: String,
+        profile: UserProfile,
+        language: String,
+        expenses: List<ExpenseEntry> = emptyList(),
+        cropTasks: List<CropTask> = emptyList(),
+        historyTurns: List<VoiceConversationTurn> = emptyList()
+    ): Flow<VoiceAiState> = flow {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             emit(VoiceAiState.Error("", "Please speak or type a question."))
             return@flow
         }
 
+        val totalIncome = expenses.filter { it.entryType == "INCOME" }.sumOf { it.amount }.toLong()
+        val totalExpense = expenses.filter { it.entryType == "EXPENSE" }.sumOf { it.amount }.toLong()
+        val nextTask = cropTasks.sortedBy { it.orderIndex }.firstOrNull { !it.completed }
+
         val enrichedPrompt = buildString {
-            append("Farmer context: Name=${profile.fullName}, District=${profile.district}, Village=${profile.village}, ")
+            append("Farmer live system context: ")
+            append("Name=${profile.fullName}, District=${profile.district}, Village=${profile.village}, ")
             append("Crops=${profile.crops.joinToString(", ")}, Land=${profile.landSizeAcres} acres, ")
-            append("Preferred language=${if (language == "ta") "Tamil" else "English"}.\n")
+            append("Season income=₹$totalIncome, Season expenses=₹$totalExpense, Profit=₹${totalIncome - totalExpense}, ")
+            if (nextTask != null) {
+                append("Next crop stage=${nextTask.stageTitle} (${nextTask.subtitle}, ${nextTask.dateLabel}), ")
+            }
+            append("Preferred response language=${if (language == "ta") "Tamil" else "English"}.\n")
             append("Farmer question: $trimmed")
+        }
+
+        val chatHistory: List<Content> = historyTurns.takeLast(4).flatMap { turn ->
+            listOf(
+                content("user") { text(turn.query) },
+                content("model") { text(turn.answer) }
+            )
         }
 
         emit(VoiceAiState.Loading)
 
         suspend fun streamFrom(model: GenerativeModel): String {
             val accumulated = StringBuilder()
-            model.generateContentStream(enrichedPrompt).collect { chunk ->
+            val stream = if (chatHistory.isEmpty()) {
+                model.generateContentStream(enrichedPrompt)
+            } else {
+                model.startChat(history = chatHistory).sendMessageStream(enrichedPrompt)
+            }
+            stream.collect { chunk ->
                 val delta = chunk.text
                 if (!delta.isNullOrEmpty()) {
                     accumulated.append(delta)
@@ -122,19 +357,10 @@ class ThulirVoiceAiService {
         }
 
         try {
-            val result = try {
-                withTimeout(PRIMARY_TIMEOUT_MS) { streamFrom(primaryModel) }
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
-                withTimeout(FALLBACK_TIMEOUT_MS) { streamFrom(fallbackModel) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!isTransientAiFailure(e)) throw e
-                Log.w(TAG, "Primary model hit transient error; falling back", e)
-                withTimeout(FALLBACK_TIMEOUT_MS) { streamFrom(fallbackModel) }
-            }
+            val result = runWithFallback(
+                primary = primaryAssistantModel,
+                fallback = fallbackAssistantModel
+            ) { model -> streamFrom(model) }
 
             if (result.isNotBlank()) {
                 emit(VoiceAiState.Success(trimmed, result))

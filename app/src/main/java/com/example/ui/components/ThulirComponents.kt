@@ -78,6 +78,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -113,7 +116,8 @@ fun photoResForKey(imageKey: String): Int = when (imageKey) {
     "dairy_cow" -> R.drawable.img_dairy_cow
     "paddy_field" -> R.drawable.img_paddy_field
     "agro_shop" -> R.drawable.img_agro_shop
-    "farm_banner" -> R.drawable.img_farm_banner
+    // img_farm_banner.jpg has a baked-in circular avatar; use clean sunlit sunrise landscape instead
+    "farm_banner" -> R.drawable.img_splash_sunrise
     "weather_hills" -> R.drawable.img_weather_hills
     "tractor" -> R.drawable.img_tractor
     "banana" -> R.drawable.img_banana
@@ -121,7 +125,8 @@ fun photoResForKey(imageKey: String): Int = when (imageKey) {
     "vegetables" -> R.drawable.img_vegetables
     "avatar_arulselvan" -> R.drawable.img_avatar_arulselvan
     "avatar_ravi" -> R.drawable.img_avatar_ravi
-    "avatar_kumar" -> R.drawable.img_avatar_kumar
+    // img_avatar_kumar.jpg has an empty white upper half; use clean elder farmer portrait
+    "avatar_kumar" -> R.drawable.img_avatar_ravi
     else -> R.drawable.img_paddy_field
 }
 
@@ -132,12 +137,80 @@ fun PhotoAsset(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
 ) {
-    Image(
-        painter = painterResource(id = photoResForKey(imageKey)),
-        contentDescription = contentDescription,
-        contentScale = contentScale,
-        modifier = modifier
-    )
+    Box(modifier = modifier.clip(androidx.compose.ui.graphics.RectangleShape)) {
+        Image(
+            painter = painterResource(id = photoResForKey(imageKey)),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = Modifier
+                .matchParentSize()
+                .let { base ->
+                    base.then(
+                        Modifier.graphicsLayer {
+                            when (imageKey) {
+                                "splash_sunrise", "farm_banner" -> {
+                                    scaleX = 1.15f
+                                    scaleY = 1.15f
+                                    translationY = size.height * 0.06f
+                                }
+                                "weather_hills" -> {
+                                    scaleX = 1.75f
+                                    scaleY = 1.75f
+                                    translationY = size.height * 0.34f
+                                }
+                                "tractor" -> {
+                                    scaleX = 1.24f
+                                    scaleY = 1.24f
+                                    translationX = -size.width * 0.09f
+                                    translationY = -size.height * 0.09f
+                                }
+                                "avatar_arulselvan" -> {
+                                    scaleX = 2.05f
+                                    scaleY = 2.05f
+                                    translationX = -size.width * 0.32f
+                                    translationY = -size.height * 0.22f
+                                }
+                                "avatar_ravi" -> {
+                                    scaleX = 1.38f
+                                    scaleY = 1.38f
+                                    translationX = -size.width * 0.14f
+                                    translationY = -size.height * 0.14f
+                                }
+                                "avatar_kumar" -> {
+                                    scaleX = 1.48f
+                                    scaleY = 1.48f
+                                    translationX = -size.width * 0.16f
+                                    translationY = -size.height * 0.12f
+                                }
+                                "banana" -> {
+                                    scaleX = 2.15f
+                                    scaleY = 2.15f
+                                    translationX = -size.width * 0.42f
+                                    translationY = -size.height * 0.52f
+                                }
+                                "coconut" -> {
+                                    scaleX = 2.10f
+                                    scaleY = 2.10f
+                                    translationX = -size.width * 0.34f
+                                    translationY = -size.height * 0.50f
+                                }
+                                "vegetables" -> {
+                                    scaleX = 2.15f
+                                    scaleY = 2.15f
+                                    translationX = size.width * 0.18f
+                                    translationY = -size.height * 0.52f
+                                }
+                                "welcome_schemes", "welcome_community", "welcome_market" -> {
+                                    scaleX = 1.24f
+                                    scaleY = 1.24f
+                                    translationY = -size.height * 0.11f
+                                }
+                            }
+                        }
+                    )
+                }
+        )
+    }
 }
 
 @Composable
@@ -193,8 +266,8 @@ fun ThulirPrimaryPillButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = spring(stiffness = 600f),
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(stiffness = 550f),
         label = "btn_scale"
     )
     Button(
@@ -230,16 +303,29 @@ fun ThulirLimePillButton(
     icon: ImageVector? = null,
     testTag: String = "lime_pill_button"
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(stiffness = 550f),
+        label = "lime_btn_scale"
+    )
     Button(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = CircleShape,
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 4.dp,
+            pressedElevation = 1.dp
+        ),
         colors = ButtonDefaults.buttonColors(
             containerColor = LimeAccent,
             contentColor = TextCharcoal
         ),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 13.dp),
         modifier = modifier
-            .defaultMinSize(minHeight = 50.dp)
+            .scale(scale)
+            .defaultMinSize(minHeight = 48.dp)
             .testTag(testTag)
     ) {
         if (icon != null) {
@@ -391,35 +477,63 @@ fun ThulirSearchBar(
     testTag: String = "search_input"
 ) {
     val colors = LocalThulirColors.current
-    TextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = {
-            Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-        },
-        leadingIcon = {
-            Icon(Icons.Rounded.Search, contentDescription = "Search", tint = colors.textSecondary)
-        },
-        trailingIcon = {
-            IconButton(onClick = onMicClick, modifier = Modifier.testTag("${testTag}_mic")) {
-                Icon(Icons.Rounded.Mic, contentDescription = "Voice search", tint = colors.forest)
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(18.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = colors.card,
-            unfocusedContainerColor = colors.card,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            focusedTextColor = colors.textPrimary,
-            unfocusedTextColor = colors.textPrimary
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
-            .testTag(testTag)
-    )
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = colors.card,
+        shadowElevation = if (colors.isDark) 2.dp else 5.dp,
+        border = BorderStroke(1.dp, colors.cardBorder.copy(alpha = 0.85f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = "Search",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            },
+            trailingIcon = {
+                IconButton(
+                    onClick = onMicClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("${testTag}_mic")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Mic,
+                        contentDescription = "Voice search",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(26.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(testTag)
+        )
+    }
 }
 
 @Composable
@@ -654,78 +768,10 @@ fun ThulirBottomNavBar(
     selectedTab: MainTab,
     onSelectTab: (MainTab) -> Unit
 ) {
-    val colors = LocalThulirColors.current
-    val lang = LocalLanguage.current
-
-    val items = listOf(
-        Triple(MainTab.HOME, Bilingual.tabHome(lang), Icons.Rounded.Home to Icons.Outlined.Home),
-        Triple(MainTab.SCHEMES, Bilingual.tabSchemes(lang), Icons.Rounded.AccountBalance to Icons.Outlined.AccountBalance),
-        Triple(MainTab.MARKET, Bilingual.tabMarket(lang), Icons.Rounded.Storefront to Icons.Outlined.Storefront),
-        Triple(MainTab.COMMUNITY, Bilingual.tabCommunity(lang), Icons.Rounded.Group to Icons.Outlined.Group),
-        Triple(MainTab.FARM, Bilingual.tabFarm(lang), Icons.Rounded.Eco to Icons.Outlined.Eco)
+    ThulirFloatingDock(
+        selectedTab = selectedTab,
+        onSelectTab = onSelectTab
     )
-
-    Surface(
-        color = colors.card,
-        tonalElevation = 2.dp,
-        shadowElevation = 8.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = 0.5.dp,
-                color = colors.cardBorder,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEach { (tab, label, iconPair) ->
-                val selected = tab == selectedTab
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onSelectTab(tab) }
-                        .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .testTag("nav_tab_${tab.name.lowercase()}"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(52.dp)
-                            .height(30.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) colors.lime else Color.Transparent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (selected) iconPair.first else iconPair.second,
-                            contentDescription = label,
-                            tint = if (selected) TextCharcoal else colors.textSecondary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (selected) colors.textPrimary else colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -783,9 +829,10 @@ fun ThulirCard(
     Surface(
         shape = RoundedCornerShape(cornerRadius),
         color = bg,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, border),
+        shadowElevation = if (colors.isDark) 2.dp else 4.dp,
+        border = BorderStroke(if (selected) 1.5.dp else 0.8.dp, border),
         modifier = if (onClick != null) {
-            modifier.clip(RoundedCornerShape(cornerRadius)).clickable(onClick = onClick)
+            modifier.clip(RoundedCornerShape(cornerRadius)).thulirPressScale(onClick = onClick)
         } else {
             modifier
         }
@@ -802,29 +849,11 @@ fun ThulirBadgeChip(
     modifier: Modifier = Modifier,
     testTag: String? = null
 ) {
-    val colors = LocalThulirColors.current
-    Surface(
-        shape = CircleShape,
-        color = if (selected) colors.forest else colors.card,
-        border = BorderStroke(1.dp, if (selected) colors.forest else colors.cardBorder),
-        modifier = modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .defaultMinSize(minHeight = 40.dp)
-            .let { if (testTag != null) it.testTag(testTag) else it }
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = if (selected) CanvasWhite else colors.textPrimary,
-                maxLines = 1
-            )
-        }
-    }
+    ThulirLimeFilterChip(
+        text = text,
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        testTag = testTag
+    )
 }

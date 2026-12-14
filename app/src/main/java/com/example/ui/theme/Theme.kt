@@ -20,6 +20,7 @@ data class ThulirExtendedColors(
     val cardBorder: Color,
     val selectedCard: Color,
     val forest: Color,
+    val deepGreen: Color,
     val lime: Color,
     val limeSoft: Color,
     val harvest: Color,
@@ -30,6 +31,9 @@ data class ThulirExtendedColors(
     val textSecondary: Color,
     val error: Color,
     val errorSoft: Color,
+    val glassDock: Color,
+    val glassDockBorder: Color,
+    val shadowColor: Color,
     val isDark: Boolean
 )
 
@@ -40,6 +44,7 @@ val LightThulirColors = ThulirExtendedColors(
     cardBorder = BorderHairline,
     selectedCard = SelectedGreenTint,
     forest = ForestGreen,
+    deepGreen = DeepGreen,
     lime = LimeAccent,
     limeSoft = LimeSoft,
     harvest = HarvestYellow,
@@ -50,6 +55,9 @@ val LightThulirColors = ThulirExtendedColors(
     textSecondary = TextSecondary,
     error = ErrorRed,
     errorSoft = ErrorSoft,
+    glassDock = GlassDockLight,
+    glassDockBorder = GlassDockBorderLight,
+    shadowColor = NaturalShadowLight,
     isDark = false
 )
 
@@ -60,6 +68,7 @@ val DarkThulirColors = ThulirExtendedColors(
     cardBorder = DarkBorder,
     selectedCard = DarkSelectedTint,
     forest = ForestGreen,
+    deepGreen = DeepGreen,
     lime = LimeAccent,
     limeSoft = Color(0xFF283A21),
     harvest = HarvestYellow,
@@ -70,6 +79,9 @@ val DarkThulirColors = ThulirExtendedColors(
     textSecondary = DarkTextSecondary,
     error = Color(0xFFE0655E),
     errorSoft = DarkErrorSoft,
+    glassDock = GlassDockDark,
+    glassDockBorder = GlassDockBorderDark,
+    shadowColor = NaturalShadowDark,
     isDark = true
 )
 
@@ -81,7 +93,7 @@ private val LightColorScheme = lightColorScheme(
     primary = ForestGreen,
     onPrimary = CanvasWhite,
     primaryContainer = SelectedGreenTint,
-    onPrimaryContainer = ForestGreenDeep,
+    onPrimaryContainer = DeepGreen,
     secondary = LimeAccent,
     onSecondary = TextCharcoal,
     secondaryContainer = LimeSoft,
@@ -130,9 +142,9 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val ThulirShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(24.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(26.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
 

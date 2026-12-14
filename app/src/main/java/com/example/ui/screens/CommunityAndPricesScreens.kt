@@ -2,9 +2,11 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,11 +28,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -63,12 +72,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Bilingual
@@ -79,15 +91,19 @@ import com.example.data.SeedCatalog
 import com.example.data.haversineKm
 import com.example.ui.components.MentorPill
 import com.example.ui.components.PhotoAsset
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.ThulirBadgeChip
 import com.example.ui.components.ThulirCard
+import com.example.ui.components.ThulirElevatedCard
 import com.example.ui.components.ThulirOutlinedPillButton
 import com.example.ui.components.ThulirPrimaryPillButton
 import com.example.ui.components.ThulirSearchBar
 import com.example.ui.components.ThulirTopBar
 import com.example.ui.components.VerifiedPill
+import com.example.ui.components.thulirPressScale
 import com.example.ui.theme.CanvasWhite
 import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.FreshLime
 import com.example.ui.theme.HarvestYellow
 import com.example.ui.theme.LimeSoft
 import com.example.ui.theme.LocalLanguage
@@ -95,7 +111,7 @@ import com.example.ui.theme.LocalThulirColors
 import com.example.ui.theme.LocalTtsSpeaker
 import com.example.ui.theme.TextCharcoal
 
-// --- 13 Community Hub ---
+// --- 13 Community Hub (Reference 2 Screen 1) ---
 @Composable
 fun CommunityHubScreen(
     questions: List<CommunityQuestion>,
@@ -104,7 +120,10 @@ fun CommunityHubScreen(
     onOpenQuestion: (String) -> Unit,
     onToggleSaveQuestion: (CommunityQuestion) -> Unit,
     onAskQuestion: (String, String) -> Unit,
-    onOpenVoiceAssistant: () -> Unit
+    onOpenVoiceAssistant: () -> Unit,
+    onOpenNotifications: (() -> Unit)? = null,
+    unreadCount: Int = 0,
+    bottomDockPadding: Dp = 0.dp
 ) {
     val colors = LocalThulirColors.current
     val lang = LocalLanguage.current
@@ -113,16 +132,18 @@ fun CommunityHubScreen(
     var showAskDialog by remember { mutableStateOf(false) }
 
     val cropGroups = listOf(
-        "Paddy" to "paddy_field",
-        "Banana" to "banana",
-        "Vegetables" to "vegetables",
-        "Coconut" to "coconut"
+        Triple("Paddy", Bilingual.pick(lang, "Paddy", "நெல்"), "paddy_field"),
+        Triple("Banana", Bilingual.pick(lang, "Banana", "வாழை"), "banana"),
+        Triple("Vegetables", Bilingual.pick(lang, "Vegetables", "காய்கறி"), "vegetables"),
+        Triple("Coconut", Bilingual.pick(lang, "Coconut", "தென்னை"), "coconut")
     )
 
-    val filteredQuestions = questions.filter { q ->
-        val matchesGroup = selectedGroup == null || q.cropGroup.equals(selectedGroup, true)
-        val matchesSearch = search.isBlank() || q.question.contains(search, true) || q.cropGroup.contains(search, true)
-        matchesGroup && matchesSearch
+    val filteredQuestions = remember(questions, selectedGroup, search) {
+        questions.filter { q ->
+            val matchesGroup = selectedGroup == null || q.cropGroup.equals(selectedGroup, true)
+            val matchesSearch = search.isBlank() || q.question.contains(search, true) || q.cropGroup.contains(search, true)
+            matchesGroup && matchesSearch
+        }
     }
 
     LazyColumn(
@@ -130,87 +151,93 @@ fun CommunityHubScreen(
             .fillMaxSize()
             .background(colors.warmSurface)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = bottomDockPadding + 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
+        // 1. Header: Outlined Groups Icon + Bold "Community" + Mentors Pill + Bell
+        item(key = "community_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(Bilingual.tabCommunity(lang), style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenMentors)
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .testTag("community_mentors_button"),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Group, null, tint = colors.forest, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(Bilingual.pick(lang, "Mentors", "வழிகாட்டிகள்"), style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
-                }
-            }
-        }
-
-        item {
-            ThulirSearchBar(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = Bilingual.pick(lang, "Find a group or question", "குழு அல்லது கேள்வியைத் தேடு"),
-                onMicClick = onOpenVoiceAssistant,
-                testTag = "community_search"
-            )
-        }
-
-        // Crop Groups 2x2 Grid matching Sheet 13
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(Bilingual.pick(lang, "Crop groups", "பயிர் குழுக்கள்"), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                if (selectedGroup != null) {
+                    Icon(
+                        imageVector = Icons.Outlined.Groups,
+                        contentDescription = null,
+                        tint = colors.forest,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        "Show all",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.forest,
-                        modifier = Modifier.clickable { selectedGroup = null }
+                        text = Bilingual.tabCommunity(lang),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                cropGroups.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.card,
+                        border = BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .thulirPressScale(onClick = onOpenMentors)
+                            .defaultMinSize(minHeight = 42.dp)
+                            .testTag("community_mentors_button")
                     ) {
-                        rowItems.forEach { (name, img) ->
-                            val active = selectedGroup == name
-                            ThulirCard(
-                                selected = active,
-                                onClick = { selectedGroup = if (active) null else name },
-                                cornerRadius = 18.dp,
-                                modifier = Modifier.weight(1f)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Outlined.Groups, null, tint = colors.forest, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = Bilingual.pick(lang, "Mentors", "வழிகாட்டி"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = colors.textPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (onOpenNotifications != null) {
+                        Box(contentAlignment = Alignment.Center) {
+                            IconButton(
+                                onClick = onOpenNotifications,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("community_notifications_button")
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    PhotoAsset(
-                                        imageKey = img,
-                                        contentDescription = name,
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(name, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = Bilingual.pick(lang, "Notifications", "அறிவிப்புகள்"),
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+                            if (unreadCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 10.dp, end = 10.dp)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(ForestGreen)
+                                        .border(1.5.dp, colors.warmSurface, CircleShape)
+                                )
                             }
                         }
                     }
@@ -218,88 +245,268 @@ fun CommunityHubScreen(
             }
         }
 
-        item {
+        // 2. Rounded Soft-Shadow Search Bar
+        item(key = "community_search") {
+            ThulirSearchBar(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = Bilingual.pick(lang, "Search groups or questions", "குழு அல்லது கேள்வியைத் தேடு"),
+                onMicClick = onOpenVoiceAssistant,
+                testTag = "community_search"
+            )
+        }
+
+        // 3. Circular Photographic Crop Groups Row matching Reference 2 Screen 1
+        item(key = "community_crop_groups") {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = Bilingual.pick(lang, "Crop groups", "பயிர் குழுக்கள்"),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = colors.textPrimary
+                    )
+                    if (selectedGroup != null) {
+                        Text(
+                            text = Bilingual.pick(lang, "Show all", "அனைத்தும்"),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = colors.forest,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { selectedGroup = null }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    cropGroups.forEach { (key, label, img) ->
+                        val active = selectedGroup == key
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .thulirPressScale(onClick = { selectedGroup = if (active) null else key })
+                                .padding(vertical = 2.dp)
+                                .testTag("community_group_${key.lowercase()}"),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .shadow(
+                                        elevation = if (active) 8.dp else 4.dp,
+                                        shape = CircleShape,
+                                        ambientColor = colors.shadowColor,
+                                        spotColor = colors.shadowColor
+                                    )
+                                    .clip(CircleShape)
+                                    .background(if (active) FreshLime else CanvasWhite)
+                                    .border(
+                                        width = if (active) 3.dp else 2.dp,
+                                        color = if (active) colors.forest else CanvasWhite,
+                                        shape = CircleShape
+                                    )
+                                    .padding(2.dp)
+                            ) {
+                                PhotoAsset(
+                                    imageKey = img,
+                                    contentDescription = label,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Bold
+                                ),
+                                color = if (active) colors.forest else colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Trending Questions Header + Fresh Lime "Ask" Pill Button
+        item(key = "community_trending_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(Bilingual.pick(lang, "Trending questions", "முக்கிய கேள்விகள்"), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                Row(
+                Text(
+                    text = Bilingual.pick(lang, "Trending questions", "முக்கிய கேள்விகள்"),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = FreshLime,
+                    shadowElevation = 3.dp,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable { showAskDialog = true }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("community_ask_button"),
-                    verticalAlignment = Alignment.CenterVertically
+                        .thulirPressScale(onClick = { showAskDialog = true })
+                        .defaultMinSize(minHeight = 42.dp)
+                        .testTag("community_ask_button")
                 ) {
-                    Icon(Icons.Rounded.Add, null, tint = colors.forest, modifier = Modifier.size(18.dp))
-                    Text("Ask", style = MaterialTheme.typography.labelLarge, color = colors.forest)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.HelpOutline,
+                            contentDescription = null,
+                            tint = TextCharcoal,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = Bilingual.pick(lang, "Ask", "கேள்"),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = TextCharcoal
+                        )
+                    }
                 }
             }
         }
 
-        items(filteredQuestions, key = { it.id }) { q ->
+        // 5. Elevated Farmer Question Cards matching Reference 2 Screen 1
+        itemsIndexed(filteredQuestions, key = { _, q -> q.id }) { idx, q ->
             val saved = q.id in bookmarkedIds
-            ThulirCard(
-                onClick = { onOpenQuestion(q.id) },
-                cornerRadius = 22.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("question_card_${q.id}")
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PhotoAsset(
-                            imageKey = "avatar_kumar",
-                            contentDescription = q.authorName,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(q.authorName, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                            Text("${q.cropGroup} growers · 20 min", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(q.question, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(10.dp))
-                    PhotoAsset(
-                        imageKey = q.imageKey.ifBlank { "paddy_field" },
-                        contentDescription = q.question,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(148.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.ChatBubbleOutline, null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("${q.answersCount} answers", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                        }
+            StaggeredEntrance(index = idx) {
+                ThulirElevatedCard(
+                    onClick = { onOpenQuestion(q.id) },
+                    cornerRadius = 24.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("question_card_${q.id}")
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onToggleSaveQuestion(q) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                null,
-                                tint = colors.forest,
-                                modifier = Modifier.size(18.dp)
+                            PhotoAsset(
+                                imageKey = if (idx % 2 == 0) "avatar_arulselvan" else "avatar_ravi",
+                                contentDescription = q.authorName,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, colors.cardBorder, CircleShape)
                             )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (saved) Bilingual.saved(lang) else Bilingual.save(lang), style = MaterialTheme.typography.labelMedium, color = colors.forest)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = q.authorName,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    ),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${q.cropGroup} growers · 20 min",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            text = q.question,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                lineHeight = 24.sp
+                            ),
+                            color = colors.textPrimary
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        PhotoAsset(
+                            imageKey = q.imageKey.ifBlank { "paddy_field" },
+                            contentDescription = q.question,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(156.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "${q.answersCount} ${Bilingual.pick(lang, "answers", "பதில்கள்")}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textSecondary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onToggleSaveQuestion(q) }
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                    contentDescription = if (saved) "Saved" else "Save question",
+                                    tint = if (saved) colors.forest else colors.textPrimary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (saved) Bilingual.saved(lang) else Bilingual.save(lang),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (saved) colors.forest else colors.textPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -356,6 +563,7 @@ fun QuestionDetailScreen(
     onPostAnswer: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
     var replyText by remember { mutableStateOf("") }
     var helpfulUpvoted by remember { mutableStateOf(setOf<String>()) }
@@ -522,6 +730,7 @@ fun FarmerMentorsScreen(
     onBack: () -> Unit,
     onOpenVoiceAssistant: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
     var search by remember { mutableStateOf("") }
     var selectedCrop by remember { mutableStateOf("All") }
@@ -611,6 +820,7 @@ fun MessagesChatScreen(
     onSendMessage: (String, String, String?) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
     val context = LocalContext.current
     val speak = LocalTtsSpeaker.current
@@ -818,6 +1028,7 @@ fun ComparePricesScreen(
     onBack: () -> Unit,
     onOpenVoiceAssistant: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
     var category by remember { mutableStateOf("Seeds") }
     var search by remember { mutableStateOf("Paddy seed · ADT 43") }
@@ -861,8 +1072,9 @@ fun ComparePricesScreen(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .defaultMinSize(minHeight = 44.dp)
                                     .clip(CircleShape)
-                                    .background(if (selected) colors.forest else Color.Transparent)
+                                    .background(if (selected) colors.lime else Color.Transparent)
                                     .clickable {
                                         category = tab
                                         search = if (tab == "Seeds") "Paddy seed · ADT 43" else "Neem oil"
@@ -873,8 +1085,10 @@ fun ComparePricesScreen(
                             ) {
                                 Text(
                                     tab,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) CanvasWhite else colors.textSecondary
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = if (selected) TextCharcoal else colors.textSecondary
                                 )
                             }
                         }
@@ -1021,6 +1235,7 @@ fun ShopDetailScreen(
     onReportWrongPrice: (String, String, String) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
     val context = LocalContext.current
     val shop = SeedCatalog.shops.firstOrNull { it.id == shopId } ?: SeedCatalog.shops.first()

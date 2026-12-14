@@ -259,6 +259,8 @@ data class GovernmentScheme(
     val shortBenefitTa: String,
     val fullBenefitEn: String,
     val fullBenefitTa: String,
+    val subsidyHighlightEn: String,
+    val subsidyHighlightTa: String,
     val daysLeft: Int,
     val imageKey: String,
     val eligibleDistricts: List<String>,
@@ -266,8 +268,14 @@ data class GovernmentScheme(
     val maxAcres: Double,
     val eligibleTenures: List<String>,
     val requiredDocs: List<String>,
+    val requiredDocsTa: List<String>,
     val howToApplyEn: String,
-    val howToApplyTa: String
+    val howToApplyTa: String,
+    val applyUrl: String,
+    val portalNameEn: String,
+    val portalNameTa: String,
+    val helplineNumber: String = "1800-180-1551",
+    val lastVerifiedLabel: String = "Verified Dec 2026"
 )
 
 data class EligibilityInput(

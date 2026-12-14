@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,29 +10,39 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -42,16 +53,17 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -66,11 +78,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -78,22 +93,31 @@ import com.example.data.Bilingual
 import com.example.data.ListingDraft
 import com.example.data.MarketplaceListing
 import com.example.data.UserProfile
+import com.example.ui.components.OrganicBottomWaveShape
 import com.example.ui.components.PhotoAsset
 import com.example.ui.components.ShimmerListingPlaceholder
+import com.example.ui.components.StaggeredEntrance
 import com.example.ui.components.ThulirBadgeChip
 import com.example.ui.components.ThulirCard
+import com.example.ui.components.ThulirElevatedCard
+import com.example.ui.components.ThulirLimeFilterChip
+import com.example.ui.components.ThulirOutlinedDropdownChip
 import com.example.ui.components.ThulirOutlinedPillButton
 import com.example.ui.components.ThulirPrimaryPillButton
 import com.example.ui.components.ThulirSearchBar
 import com.example.ui.components.ThulirTopBar
 import com.example.ui.components.VerifiedPill
+import com.example.ui.components.thulirPressScale
 import com.example.ui.theme.CanvasWhite
+import com.example.ui.theme.DeepGreen
 import com.example.ui.theme.ForestGreen
+import com.example.ui.theme.FreshLime
 import com.example.ui.theme.HarvestYellow
 import com.example.ui.theme.LocalLanguage
 import com.example.ui.theme.LocalThulirColors
+import com.example.ui.theme.TextCharcoal
 
-// --- 19 Marketplace Hub (with S2 Shimmer Loading) ---
+// --- 19 Marketplace Hub (Reference 1 Screen 3 + S2 Shimmer Loading) ---
 @Composable
 fun MarketplaceScreen(
     listings: List<MarketplaceListing>,
@@ -106,208 +130,444 @@ fun MarketplaceScreen(
     onOpenMyListings: () -> Unit,
     onOpenFarmServices: () -> Unit,
     onToggleSave: (MarketplaceListing) -> Unit,
-    onOpenVoiceAssistant: () -> Unit
+    onOpenVoiceAssistant: () -> Unit,
+    bottomDockPadding: Dp = 0.dp
 ) {
     val colors = LocalThulirColors.current
     val lang = LocalLanguage.current
     var selectedCategory by remember(initialCategory) { mutableStateOf(initialCategory) }
     var search by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf("NEARBY") } // NEARBY, PRICE
+    var verifiedOnly by remember { mutableStateOf(false) }
 
     val categories = listOf(
-        "PRODUCE" to "Produce",
-        "SEEDS" to "Seeds",
-        "CATTLE" to "Cattle",
-        "EQUIPMENT" to "Equipment"
+        "PRODUCE" to Bilingual.pick(lang, "Produce", "விளைபொருள்"),
+        "SEEDS" to Bilingual.pick(lang, "Seeds", "விதைகள்"),
+        "CATTLE" to Bilingual.pick(lang, "Cattle", "கால்நடை"),
+        "EQUIPMENT" to Bilingual.pick(lang, "Equipment", "இயந்திரம்")
     )
 
-    val filtered = remember(listings, selectedCategory, search, sortMode) {
+    val filtered = remember(listings, selectedCategory, search, sortMode, verifiedOnly) {
         val list = listings.filter {
             it.category == selectedCategory &&
                 it.status == "ACTIVE" &&
+                (!verifiedOnly || it.sellerVerified) &&
                 (search.isBlank() || it.title.contains(search, true) || it.location.contains(search, true))
         }
         if (sortMode == "PRICE") list.sortedBy { it.priceAmount } else list.sortedBy { it.distanceKm }
     }
 
+    val headerWaveShape = remember { OrganicBottomWaveShape(waveDepthDp = 22.dp) }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.warmSurface)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
+            .background(colors.warmSurface),
+        contentPadding = PaddingValues(bottom = bottomDockPadding + 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(Bilingual.pick(lang, "Marketplace", "சந்தை"), style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "My listings",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.textSecondary,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenMyListings)
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .testTag("market_my_listings_btn")
+        // 1. Deep Green Organic Wave Header matching Reference 1 Screen 3
+        item(key = "market_hero_header") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(headerWaveShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(DeepGreen, Color(0xFF105B35))
+                        )
                     )
+                    .statusBarsPadding()
+                    .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 34.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = Bilingual.pick(lang, "Market", "சந்தை"),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = CanvasWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colors.selectedCard)
-                            .clickable(onClick = onOpenCreateListing)
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("market_sell_button"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.AddCircleOutline, null, tint = colors.forest, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Sell", style = MaterialTheme.typography.labelLarge, color = colors.forest)
-                    }
-                }
-            }
-        }
-
-        // Segmented Category Bar matching Sheet 19
-        item {
-            Surface(shape = CircleShape, color = colors.card, border = BorderStroke(1.dp, colors.cardBorder)) {
-                Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                    categories.forEach { (key, label) ->
-                        val active = selectedCategory == key
-                        Box(
+                        // Outlined translucent "My listings" pill
+                        Surface(
+                            shape = CircleShape,
+                            color = CanvasWhite.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, CanvasWhite.copy(alpha = 0.52f)),
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(CircleShape)
-                                .background(if (active) colors.selectedCard else Color.Transparent)
-                                .clickable { selectedCategory = key }
-                                .padding(vertical = 9.dp)
-                                .testTag("market_cat_${key.lowercase()}"),
-                            contentAlignment = Alignment.Center
+                                .thulirPressScale(onClick = onOpenMyListings)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("market_my_listings_btn")
                         ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (active) colors.forest else colors.textSecondary,
-                                maxLines = 1
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Layers,
+                                    contentDescription = null,
+                                    tint = CanvasWhite,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = Bilingual.pick(lang, "My listings", "என் பதிவுகள்"),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = CanvasWhite,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        // Fresh Lime "+ Sell" primary CTA pill
+                        Surface(
+                            shape = CircleShape,
+                            color = FreshLime,
+                            shadowElevation = 3.dp,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .thulirPressScale(onClick = onOpenCreateListing)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("market_sell_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = TextCharcoal,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = Bilingual.pick(lang, "Sell", "விற்க"),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = TextCharcoal,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        item {
+        // 2. Rounded Search Pill
+        item(key = "market_search") {
             ThulirSearchBar(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = "Search ${selectedCategory.lowercase()}",
-                onMicClick = onOpenVoiceAssistant
+                placeholder = Bilingual.pick(
+                    lang,
+                    "Search produce, seeds, cattle...",
+                    "விளைபொருள், விதை, கால்நடை தேடு..."
+                ),
+                onMicClick = onOpenVoiceAssistant,
+                modifier = Modifier.padding(horizontal = 18.dp),
+                testTag = "market_search_input"
             )
         }
 
-        item {
+        // 3. Category Pills (Fresh Lime Active Pill)
+        item(key = "market_categories") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ThulirBadgeChip("Nearby", sortMode == "NEARBY", { sortMode = "NEARBY" })
-                ThulirBadgeChip("Price", sortMode == "PRICE", { sortMode = "PRICE" })
-                ThulirBadgeChip("Refresh", false, onTriggerRefresh)
-                if (selectedCategory == "EQUIPMENT") {
-                    ThulirBadgeChip("Rentals & Labour", false, onOpenFarmServices)
+                categories.forEach { (key, label) ->
+                    ThulirLimeFilterChip(
+                        text = label,
+                        selected = selectedCategory == key,
+                        onClick = { selectedCategory = key },
+                        testTag = "market_cat_${key.lowercase()}"
+                    )
                 }
             }
         }
 
+        // 4. Filter Controls Row (Nearby ⌄, Price ⌄, Filters ⌄, Refresh)
+        item(key = "market_filters") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ThulirOutlinedDropdownChip(
+                    text = Bilingual.pick(lang, "Nearby", "அருகில்"),
+                    leadingIcon = Icons.Outlined.LocationOn,
+                    selected = sortMode == "NEARBY",
+                    onClick = { sortMode = "NEARBY" },
+                    testTag = "market_sort_nearby"
+                )
+                ThulirOutlinedDropdownChip(
+                    text = Bilingual.pick(lang, "Price", "விலை"),
+                    leadingIcon = Icons.AutoMirrored.Outlined.TrendingUp,
+                    selected = sortMode == "PRICE",
+                    onClick = { sortMode = "PRICE" },
+                    testTag = "market_sort_price"
+                )
+                ThulirOutlinedDropdownChip(
+                    text = if (verifiedOnly) Bilingual.pick(lang, "Verified", "சரிபார்க்கப்பட்டது")
+                    else Bilingual.pick(lang, "Filters", "வடிகட்டி"),
+                    leadingIcon = Icons.Outlined.Tune,
+                    selected = verifiedOnly,
+                    onClick = { verifiedOnly = !verifiedOnly },
+                    testTag = "market_filter_verified"
+                )
+                ThulirOutlinedDropdownChip(
+                    text = Bilingual.pick(lang, "Refresh", "புதுப்பி"),
+                    leadingIcon = Icons.Rounded.Refresh,
+                    selected = false,
+                    showChevron = false,
+                    onClick = onTriggerRefresh,
+                    testTag = "market_refresh_btn"
+                )
+                if (selectedCategory == "EQUIPMENT") {
+                    ThulirOutlinedDropdownChip(
+                        text = Bilingual.pick(lang, "Rentals & Labour", "வாடகை & கூலி"),
+                        leadingIcon = Icons.Outlined.Layers,
+                        selected = false,
+                        showChevron = false,
+                        onClick = onOpenFarmServices,
+                        testTag = "market_rentals_btn"
+                    )
+                }
+            }
+        }
+
+        // 5. Shimmer Loading or Edge-to-Edge Listing Cards
         if (isLoading) {
             item {
-                Text("Finding nearby listings...", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                Text(
+                    text = Bilingual.pick(lang, "Finding nearby listings...", "அருகிலுள்ள பதிவுகளைத் தேடுகிறது..."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
             }
             items(2) {
-                ShimmerListingPlaceholder()
+                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                    ShimmerListingPlaceholder()
+                }
             }
-        } else {
-            items(filtered, key = { it.id }) { listing ->
-                val saved = listing.id in bookmarkedIds
-                ThulirCard(
-                    onClick = { onOpenListing(listing.id) },
-                    cornerRadius = 22.dp,
+        } else if (filtered.isEmpty()) {
+            item {
+                ThulirElevatedCard(
+                    cornerRadius = 24.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("listing_card_${listing.id}")
+                        .padding(horizontal = 18.dp)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(156.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                        ) {
-                            PhotoAsset(listing.imageKey, listing.title, Modifier.fillMaxSize())
-                            Surface(
-                                shape = CircleShape,
-                                color = CanvasWhite.copy(alpha = 0.92f),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.LocationOn, null, tint = ForestGreen, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("${listing.distanceKm} km", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1D211B))
-                                }
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = CanvasWhite.copy(alpha = 0.92f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(10.dp)
-                                    .clickable { onToggleSave(listing) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                        null,
-                                        tint = ForestGreen,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(Modifier.width(3.dp))
-                                    Text(if (saved) "Saved" else "Save", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1D211B))
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(listing.title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                            Text(listing.priceDisplay, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                        }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = Bilingual.pick(lang, "No matching listings", "பொருத்தமான பதிவுகள் இல்லை"),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colors.textPrimary
+                        )
                         Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${listing.quantity} · ${listing.quality}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                            if (listing.sellerVerified) VerifiedPill()
+                        Text(
+                            text = Bilingual.pick(
+                                lang,
+                                "Try clearing your search or post your own harvest directly.",
+                                "தேடலை அழித்துப் பார்க்கவும் அல்லது உங்கள் விளைபொருளைப் பதிவிடவும்."
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        ThulirPrimaryPillButton(
+                            text = Bilingual.pick(lang, "Post listing", "பதிவு செய்"),
+                            icon = Icons.Rounded.Add,
+                            onClick = onOpenCreateListing
+                        )
+                    }
+                }
+            }
+        } else {
+            itemsIndexed(filtered, key = { _, item -> item.id }) { idx, listing ->
+                val saved = listing.id in bookmarkedIds
+                StaggeredEntrance(index = idx) {
+                    ThulirElevatedCard(
+                        onClick = { onOpenListing(listing.id) },
+                        cornerRadius = 24.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp)
+                            .testTag("listing_card_${listing.id}")
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            // Edge-to-edge top photographic hero with dark translucent badges
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(180.dp)
+                            ) {
+                                PhotoAsset(
+                                    imageKey = listing.imageKey,
+                                    contentDescription = listing.title,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                // Subtle top scrim so badges always stay legible
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp)
+                                        .align(Alignment.TopCenter)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0x55000000), Color.Transparent)
+                                            )
+                                        )
+                                )
+                                // Dark translucent distance pill (top-left)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xB3161E18),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.LocationOn,
+                                            contentDescription = null,
+                                            tint = CanvasWhite,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "${listing.distanceKm} km",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = CanvasWhite
+                                        )
+                                    }
+                                }
+
+                                // Translucent dark rounded-square bookmark button (top-right, 48dp accessible hit area)
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onToggleSave(listing) }
+                                        .testTag("listing_save_${listing.id}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = Color(0xB3161E18),
+                                        modifier = Modifier.size(38.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                                contentDescription = if (saved) "Saved" else "Save listing",
+                                                tint = if (saved) FreshLime else CanvasWhite,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Clean typography footer matching Reference 1 Screen 3
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = listing.title,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = listing.priceDisplay,
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 19.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = colors.forest,
+                                        maxLines = 1
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (listing.quality.isNotBlank()) "${listing.quantity} · ${listing.quality}" else listing.quantity,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (listing.sellerVerified) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = colors.forest,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = Bilingual.verified(lang),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.textPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -326,14 +586,17 @@ fun ListingDetailScreen(
     onOpenChat: (String, String, String) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
+    val lang = LocalLanguage.current
     val context = LocalContext.current
+    var desiredUnits by remember { mutableIntStateOf(1) }
 
     val screenTitle = when (listing.category) {
-        "SEEDS" -> "Seed detail"
-        "CATTLE" -> "Cattle detail"
-        "EQUIPMENT" -> "Equipment detail"
-        else -> "Produce detail"
+        "SEEDS" -> Bilingual.pick(lang, "Seed detail", "விதை விவரம்")
+        "CATTLE" -> Bilingual.pick(lang, "Cattle detail", "கால்நடை விவரம்")
+        "EQUIPMENT" -> Bilingual.pick(lang, "Equipment detail", "இயந்திர விவரம்")
+        else -> Bilingual.pick(lang, "Produce detail", "விளைபொருள் விவரம்")
     }
 
     val specRows: List<Pair<String, String>> = when (listing.category) {
@@ -363,154 +626,309 @@ fun ListingDetailScreen(
             .background(colors.warmSurface)
             .navigationBarsPadding()
     ) {
-        ThulirTopBar(
-            title = screenTitle,
-            onBack = onBack,
-            trailing = {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleSave)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        null,
-                        tint = colors.forest,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (saved) "Saved" else "Save", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
-                }
-            }
-        )
-
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Full-bleed hero image with floating Back & Bookmark pills
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(228.dp)
-                    .clip(RoundedCornerShape(24.dp))
+                    .height(276.dp)
             ) {
-                PhotoAsset(listing.imageKey, listing.title, Modifier.fillMaxSize())
+                PhotoAsset(
+                    imageKey = listing.imageKey,
+                    contentDescription = listing.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0x88061F12), Color.Transparent)
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xA6161E18),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onBack)
+                            .testTag("top_bar_back")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back",
+                                tint = CanvasWhite,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xA6161E18),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleSave)
+                            .testTag("listing_detail_save")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (saved) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                                contentDescription = if (saved) "Saved" else "Save",
+                                tint = if (saved) FreshLime else CanvasWhite,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
                 Surface(
                     shape = CircleShape,
-                    color = CanvasWhite.copy(alpha = 0.9f),
+                    color = Color(0xB3161E18),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(12.dp)
+                        .padding(end = 16.dp, bottom = 32.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (listing.category == "CATTLE") {
-                            Icon(Icons.Rounded.Videocam, null, tint = ForestGreen, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Videocam, null, tint = FreshLime, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Video", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1D211B))
+                            Text("Video", style = MaterialTheme.typography.labelSmall, color = CanvasWhite)
                         } else {
-                            Text("1 / 4", style = MaterialTheme.typography.labelSmall, color = Color(0xFF1D211B))
+                            Text("1 / 4", style = MaterialTheme.typography.labelSmall, color = CanvasWhite)
                         }
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Curved sheet-style detail content overlapping hero edge
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = colors.warmSurface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-22).dp)
             ) {
-                Text(listing.title, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-                VerifiedPill("Available")
-            }
-
-            Text(
-                listing.priceDisplay,
-                style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
-                color = colors.forest
-            )
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.LocationOn, null, tint = colors.forest, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("${listing.location} · ${listing.distanceKm} km away", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-            }
-
-            // Specifications Table Card
-            ThulirCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    specRows.forEachIndexed { idx, (label, value) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                            Text(value, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                        }
-                        if (idx < specRows.lastIndex) {
-                            HorizontalDivider(color = colors.cardBorder)
-                        }
-                    }
-                }
-            }
-
-            // Seller Row (taps to Reviews 30a)
-            ThulirCard(
-                onClick = { onOpenSellerReviews(listing.sellerName) },
-                cornerRadius = 20.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    PhotoAsset("avatar_kumar", listing.sellerName, Modifier.size(44.dp).clip(CircleShape))
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(listing.sellerName, style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = screenTitle.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp
+                                ),
+                                color = colors.forest
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = listing.title,
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = colors.textPrimary
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        VerifiedPill("Available")
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = listing.priceDisplay,
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = colors.forest
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Star, null, tint = HarvestYellow, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Outlined.LocationOn, null, tint = colors.forest, modifier = Modifier.size(17.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("${listing.sellerRating} · Seller", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            Text(
+                                text = "${listing.location} · ${listing.distanceKm} km",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
                         }
                     }
-                    if (listing.sellerVerified) VerifiedPill()
+
+                    // Optional quantity estimator for Produce & Seeds
+                    if (listing.category == "PRODUCE" || listing.category == "SEEDS") {
+                        ThulirElevatedCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = Bilingual.pick(lang, "Order quantity", "தேவையான அளவு"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.textSecondary
+                                    )
+                                    Text(
+                                        text = "Est. ₹${(listing.priceAmount * desiredUnits).toInt()}",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.forest
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { if (desiredUnits > 1) desiredUnits-- },
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.warmSurface)
+                                    ) {
+                                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity", tint = colors.textPrimary)
+                                    }
+                                    Text(
+                                        text = "$desiredUnits",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    )
+                                    IconButton(
+                                        onClick = { if (desiredUnits < 50) desiredUnits++ },
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(FreshLime)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "Increase quantity", tint = TextCharcoal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Specifications Card
+                    ThulirElevatedCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            specRows.forEachIndexed { idx, (label, value) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                                    Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+                                }
+                                if (idx < specRows.lastIndex) {
+                                    HorizontalDivider(color = colors.cardBorder.copy(alpha = 0.7f))
+                                }
+                            }
+                        }
+                    }
+
+                    if (listing.description.isNotBlank()) {
+                        ThulirElevatedCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = Bilingual.pick(lang, "Seller notes", "விற்பனையாளர் குறிப்பு"),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.forest
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = listing.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+
+                    // Seller Row (taps to Reviews 30a)
+                    ThulirElevatedCard(
+                        onClick = { onOpenSellerReviews(listing.sellerName) },
+                        cornerRadius = 22.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PhotoAsset("avatar_kumar", listing.sellerName, Modifier.size(46.dp).clip(CircleShape))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(listing.sellerName, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Star, null, tint = HarvestYellow, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("${listing.sellerRating} · Seller", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                                }
+                            }
+                            if (listing.sellerVerified) VerifiedPill()
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // Sticky elevated Call / Chat CTA bar
+        Surface(
+            color = colors.card,
+            shadowElevation = 10.dp,
+            border = BorderStroke(0.8.dp, colors.cardBorder)
         ) {
-            ThulirOutlinedPillButton(
-                text = "Call",
-                icon = Icons.Rounded.Call,
-                onClick = {
-                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:+919842144210")))
-                },
-                modifier = Modifier.weight(1f),
-                testTag = "listing_call_button"
-            )
-            ThulirPrimaryPillButton(
-                text = "Chat",
-                icon = Icons.Rounded.ChatBubbleOutline,
-                onClick = { onOpenChat("chat_listing_${listing.id}", listing.sellerName, "Verified Seller") },
-                modifier = Modifier.weight(1f),
-                testTag = "listing_chat_button"
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ThulirOutlinedPillButton(
+                    text = Bilingual.pick(lang, "Call", "அழை"),
+                    icon = Icons.Rounded.Call,
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:+919842144210")))
+                    },
+                    modifier = Modifier.weight(1f),
+                    testTag = "listing_call_button"
+                )
+                ThulirPrimaryPillButton(
+                    text = Bilingual.pick(lang, "Chat", "அரட்டை"),
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    onClick = { onOpenChat("chat_listing_${listing.id}", listing.sellerName, "Verified Seller") },
+                    modifier = Modifier.weight(1f),
+                    testTag = "listing_chat_button"
+                )
+            }
         }
     }
 }
@@ -528,6 +946,7 @@ fun CreateListingWizardScreen(
 ) {
     val colors = LocalThulirColors.current
     var step by remember { mutableIntStateOf(if (initialDraft != null) 2 else 1) }
+    BackHandler { if (step > 1) step-- else onBack() }
     var category by remember { mutableStateOf(initialDraft?.category ?: "PRODUCE") }
     var title by remember { mutableStateOf(initialDraft?.title?.ifBlank { "Fresh tomatoes" } ?: "Fresh tomatoes") }
     var quantity by remember { mutableStateOf(initialDraft?.quantity?.ifBlank { "120 kg" } ?: "120 kg") }
@@ -968,6 +1387,7 @@ fun MyListingsScreen(
     onMarkSold: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
     var selectedTab by remember { mutableStateOf("ACTIVE") }
 
@@ -983,15 +1403,27 @@ fun MyListingsScreen(
             title = "My listings",
             onBack = onBack,
             trailing = {
-                Text(
-                    "+ New",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = colors.forest,
+                Surface(
+                    shape = CircleShape,
+                    color = FreshLime,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable(onClick = onNewListing)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
+                        .thulirPressScale(onClick = onNewListing)
+                        .defaultMinSize(minHeight = 40.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = TextCharcoal, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "New",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextCharcoal
+                        )
+                    }
+                }
             }
         )
 
@@ -1000,30 +1432,22 @@ fun MyListingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Surface(shape = CircleShape, color = colors.card, border = BorderStroke(1.dp, colors.cardBorder)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                        listOf(
-                            "ACTIVE" to "Active · ${activeListings.size}",
-                            "SOLD" to "Sold · ${soldListings.size}",
-                            "DRAFTS" to "Drafts · ${drafts.size}"
-                        ).forEach { (key, label) ->
-                            val selected = selectedTab == key
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (selected) colors.selectedCard else Color.Transparent)
-                                    .clickable { selectedTab = key }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) colors.forest else colors.textSecondary
-                                )
-                            }
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "ACTIVE" to "Active · ${activeListings.size}",
+                        "SOLD" to "Sold · ${soldListings.size}",
+                        "DRAFTS" to "Drafts · ${drafts.size}"
+                    ).forEach { (key, label) ->
+                        ThulirLimeFilterChip(
+                            text = label,
+                            selected = selectedTab == key,
+                            onClick = { selectedTab = key }
+                        )
                     }
                 }
             }

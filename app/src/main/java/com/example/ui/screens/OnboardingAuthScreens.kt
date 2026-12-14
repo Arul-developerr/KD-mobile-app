@@ -149,14 +149,23 @@ fun SplashScreen(onFinished: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Text(
                 text = "Thulir",
-                style = MaterialTheme.typography.displaySmall.copy(fontSize = 34.sp),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
                 color = ForestGreen
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Learn. Buy. Grow. Sell.",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TextCharcoal
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "விவசாயிகளின் துணை",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color(0xFF425243)
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextCharcoal.copy(alpha = 0.72f)
             )
         }
     }

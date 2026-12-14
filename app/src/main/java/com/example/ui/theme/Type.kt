@@ -12,51 +12,58 @@ val ManropeFontFamily = FontFamily(
     Font(R.font.manrope, FontWeight.Normal),
     Font(R.font.manrope, FontWeight.Medium),
     Font(R.font.manrope, FontWeight.SemiBold),
-    Font(R.font.manrope, FontWeight.Bold)
+    Font(R.font.manrope, FontWeight.Bold),
+    Font(R.font.manrope, FontWeight.ExtraBold)
 )
 
 val NotoSansTamilFontFamily = FontFamily(
     Font(R.font.noto_sans_tamil, FontWeight.Normal),
     Font(R.font.noto_sans_tamil, FontWeight.Medium),
     Font(R.font.noto_sans_tamil, FontWeight.SemiBold),
-    Font(R.font.noto_sans_tamil, FontWeight.Bold)
+    Font(R.font.noto_sans_tamil, FontWeight.Bold),
+    Font(R.font.noto_sans_tamil, FontWeight.ExtraBold)
 )
 
 fun buildThulirTypography(language: String): Typography {
     val activeFamily = if (language == "ta") NotoSansTamilFontFamily else ManropeFontFamily
     return Typography(
+        // Important numbers: 32–40sp Bold
         displayLarge = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 36.sp,
-            lineHeight = 42.sp,
-            letterSpacing = (-0.5).sp
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 38.sp,
+            lineHeight = 44.sp,
+            letterSpacing = (-0.8).sp
         ),
+        // Page headings: 28–32sp Bold
         displaySmall = TextStyle(
             fontFamily = activeFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 30.sp,
             lineHeight = 36.sp,
-            letterSpacing = (-0.3).sp
+            letterSpacing = (-0.5).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
-            letterSpacing = (-0.2).sp
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.4).sp
         ),
+        // Section headings: 20–22sp Bold
         headlineSmall = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 22.sp,
-            lineHeight = 28.sp
+            lineHeight = 28.sp,
+            letterSpacing = (-0.2).sp
         ),
         titleLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
-            lineHeight = 26.sp
+            lineHeight = 26.sp,
+            letterSpacing = (-0.15).sp
         ),
         titleMedium = TextStyle(
             fontFamily = activeFamily,
@@ -70,6 +77,7 @@ fun buildThulirTypography(language: String): Typography {
             fontSize = 16.sp,
             lineHeight = 22.sp
         ),
+        // Body text: 16sp
         bodyLarge = TextStyle(
             fontFamily = activeFamily,
             fontWeight = FontWeight.Normal,
@@ -81,6 +89,12 @@ fun buildThulirTypography(language: String): Typography {
             fontWeight = FontWeight.Normal,
             fontSize = 14.sp,
             lineHeight = 20.sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = activeFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
         ),
         labelLarge = TextStyle(
             fontFamily = activeFamily,

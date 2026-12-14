@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.ai.VoiceAiState
 import com.example.data.LocalAppSettings
+import com.example.ui.components.OrganicWaveBandShape
 import com.example.ui.components.PhotoAsset
 import com.example.ui.components.ThulirBadgeChip
 import com.example.ui.components.ThulirCard
@@ -114,6 +115,7 @@ import com.example.ui.components.ThulirPrimaryPillButton
 import com.example.ui.components.ThulirSproutMark
 import com.example.ui.components.ThulirTopBar
 import com.example.ui.theme.CanvasWhite
+import com.example.ui.theme.DeepGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.LimeAccent
 import com.example.ui.theme.LocalLanguage
@@ -531,16 +533,16 @@ fun OfflineDataScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Dark-green photographic storage hero card
+            // Deep-green organic wave storage hero card
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(126.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .height(142.dp)
+                        .clip(OrganicWaveBandShape(topWaveDp = 10.dp, bottomWaveDp = 14.dp))
                 ) {
                     PhotoAsset(
-                        imageKey = "farm_banner",
+                        imageKey = "splash_sunrise",
                         contentDescription = "Offline storage",
                         modifier = Modifier.fillMaxSize()
                     )
@@ -550,9 +552,9 @@ fun OfflineDataScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     listOf(
-                                        ForestGreenDeep.copy(alpha = 0.94f),
-                                        ForestGreenDeep.copy(alpha = 0.78f),
-                                        ForestGreenDeep.copy(alpha = 0.36f)
+                                        DeepGreen.copy(alpha = 0.94f),
+                                        DeepGreen.copy(alpha = 0.78f),
+                                        DeepGreen.copy(alpha = 0.36f)
                                     )
                                 )
                             )
@@ -560,7 +562,7 @@ fun OfflineDataScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(18.dp),
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
@@ -571,14 +573,14 @@ fun OfflineDataScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "$totalMb MB",
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.ExtraBold),
                             color = CanvasWhite
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = "Last sync · ${settings.lastSyncLabel}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = CanvasWhite.copy(alpha = 0.86f)
+                            color = CanvasWhite.copy(alpha = 0.88f)
                         )
                     }
                 }
@@ -951,478 +953,4 @@ fun AdminDashboardScreen(
     }
 }
 
-// -----------------------------------------------------------------------------
-// S6 — Voice Assistant (Bilingual Tamil & English Gemini AI + SpeechRecognizer + TTS)
-// -----------------------------------------------------------------------------
-@Composable
-fun VoiceAssistantScreen(
-    transcript: String,
-    aiState: VoiceAiState,
-    onTranscriptChange: (String) -> Unit,
-    onListeningChange: (Boolean) -> Unit,
-    onAskGemini: (query: String, language: String) -> Unit,
-    onStopTts: () -> Unit,
-    onBack: () -> Unit
-) {
-    BackHandler {
-        onStopTts()
-        onBack()
-    }
-    val colors = LocalThulirColors.current
-    val appLang = LocalLanguage.current
-    val speak = LocalTtsSpeaker.current
-    val context = LocalContext.current
 
-    var voiceLang by remember { mutableStateOf(if (appLang == "ta") "ta" else "ta") } // Defaults to Tamil matching S6, switchable to English
-    var isEditingText by remember { mutableStateOf(false) }
-    var micError by remember { mutableStateOf<String?>(null) }
-
-    val speechRecognizer = remember {
-        if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        } else null
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            speechRecognizer?.destroy()
-            onStopTts()
-        }
-    }
-
-    fun startSpeechCapture() {
-        micError = null
-        val recognizer = speechRecognizer
-        if (recognizer == null) {
-            micError = "Voice mic unavailable on this device — edit or tap a quick question below."
-            isEditingText = true
-            return
-        }
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                onListeningChange(true)
-            }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {
-                onListeningChange(false)
-            }
-            override fun onError(error: Int) {
-                onListeningChange(false)
-                micError = if (voiceLang == "ta") {
-                    "குரல் தெளிவாகக் கேட்கவில்லை — மீண்டும் பேசவும் அல்லது தட்டச்சு செய்யவும்."
-                } else {
-                    "Didn't catch that — tap the mic again or edit text below."
-                }
-            }
-            override fun onResults(results: Bundle?) {
-                onListeningChange(false)
-                val heard = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (!heard.isNullOrBlank()) {
-                    onTranscriptChange(heard)
-                    onAskGemini(heard, voiceLang)
-                }
-            }
-            override fun onPartialResults(partialResults: Bundle?) {
-                val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (!partial.isNullOrBlank()) {
-                    onTranscriptChange(partial)
-                }
-            }
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (voiceLang == "ta") "ta-IN" else "en-IN")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-        try {
-            recognizer.startListening(intent)
-        } catch (_: Exception) {
-            onListeningChange(false)
-            micError = "Unable to start microphone. You can edit the question directly."
-            isEditingText = true
-        }
-    }
-
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            startSpeechCapture()
-        } else {
-            micError = "Microphone permission is needed for voice input. You can still type or tap a sample question."
-            isEditingText = true
-        }
-    }
-
-    fun triggerMic() {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            startSpeechCapture()
-        } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
-    // Pulsing animation for concentric Lime rings
-    val infiniteTransition = rememberInfiniteTransition(label = "voice_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-    val isListening = aiState is VoiceAiState.Listening
-
-    val samplePrompts = if (voiceLang == "ta") {
-        listOf(
-            "இன்றைய நெல் விலை என்ன?" to "What is today's paddy price?",
-            "இன்று மழை பெய்யுமா?" to "Will it rain today?",
-            "நெல் விதை மானியம் எப்போது முடியும்?" to "When does paddy seed subsidy close?"
-        )
-    } else {
-        listOf(
-            "What is today's paddy price in Thanjavur?" to "Mandi rate",
-            "Will it rain this afternoon in Kandiyur?" to "Weather advice",
-            "Which schemes match my 2-acre paddy farm?" to "Scheme check"
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.warmSurface)
-    ) {
-        ThulirTopBar(
-            title = if (voiceLang == "ta") "Voice assistant" else "Voice assistant",
-            onBack = {
-                onStopTts()
-                onBack()
-            },
-            trailing = {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.selectedCard,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable {
-                            voiceLang = if (voiceLang == "ta") "en" else "ta"
-                            onTranscriptChange(
-                                if (voiceLang == "ta") "இன்றைய நெல் விலை என்ன?" else "What is today's paddy price in Thanjavur?"
-                            )
-                        }
-                        .testTag("voice_lang_toggle")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Translate, contentDescription = null, tint = colors.forest, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = if (voiceLang == "ta") "தமிழ்" else "English",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = colors.forest
-                        )
-                    }
-                }
-            }
-        )
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Headline status matching S6
-            item {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = when {
-                            isListening && voiceLang == "ta" -> "கேட்கிறேன்..."
-                            isListening -> "Listening..."
-                            aiState is VoiceAiState.Loading -> if (voiceLang == "ta") "பதில் தேடுகிறேன்..." else "Thinking..."
-                            voiceLang == "ta" -> "கேளுங்கள்..."
-                            else -> "Ask Thulir"
-                        },
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.textPrimary
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (voiceLang == "ta") "Listening in Tamil" else "Listening in English",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary
-                    )
-                }
-            }
-
-            // Concentric pulsing Lime mic orb
-            item {
-                Box(
-                    modifier = Modifier
-                        .size(164.dp)
-                        .clickable { triggerMic() }
-                        .testTag("voice_mic_orb"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(156.dp)
-                            .scale(if (isListening) pulseScale * 1.06f else pulseScale)
-                            .clip(CircleShape)
-                            .background(LimeAccent.copy(alpha = 0.16f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(122.dp)
-                            .scale(if (isListening) pulseScale else 1f)
-                            .clip(CircleShape)
-                            .background(LimeAccent.copy(alpha = 0.34f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(86.dp)
-                            .clip(CircleShape)
-                            .background(LimeAccent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = "Speak question",
-                            tint = TextCharcoal,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                }
-            }
-
-            // Quick tappable Tamil/English prompts
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    samplePrompts.forEach { (queryText, _) ->
-                        ThulirBadgeChip(
-                            text = queryText,
-                            selected = transcript == queryText,
-                            onClick = {
-                                onTranscriptChange(queryText)
-                                isEditingText = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            // YOU SAID card matching S6
-            item {
-                ThulirCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "YOU SAID",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                            color = colors.textSecondary
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        if (isEditingText) {
-                            OutlinedTextField(
-                                value = transcript,
-                                onValueChange = onTranscriptChange,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("voice_edit_input"),
-                                shape = RoundedCornerShape(16.dp),
-                                singleLine = false,
-                                maxLines = 3
-                            )
-                        } else {
-                            Text(
-                                text = transcript,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.textPrimary
-                            )
-                            if (transcript == "இன்றைய நெல் விலை என்ன?") {
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = "What is today's paddy price?",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.textSecondary
-                                )
-                            }
-                        }
-
-                        if (!micError.isNullOrBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = micError!!,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.harvestText
-                            )
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        HorizontalDivider(color = colors.cardBorder)
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { isEditingText = !isEditingText }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .testTag("voice_edit_toggle"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(if (isEditingText) "Done editing" else "Edit text", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { triggerMic() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .testTag("voice_speak_again"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = colors.forest, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Speak again", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.forest)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Live Gemini AI Streaming / Success / Error Response Card
-            when (aiState) {
-                is VoiceAiState.Loading -> {
-                    item {
-                        ThulirCard(selected = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.padding(18.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(
-                                    color = colors.forest,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = if (voiceLang == "ta") "துளிர் உதவியாளர் பதிலளிக்கிறார்..." else "Thulir AI is preparing your answer...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-                is VoiceAiState.Streaming, is VoiceAiState.Success -> {
-                    val answer = if (aiState is VoiceAiState.Streaming) aiState.answer else (aiState as VoiceAiState.Success).answer
-                    val done = aiState is VoiceAiState.Success
-                    item {
-                        ThulirCard(selected = true, cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (voiceLang == "ta") "துளிர் பதில்" else "THULIR ANSWER",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.forest
-                                    )
-                                    if (done) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { speak(answer) }
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                                .testTag("voice_replay_tts"),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Read aloud", tint = colors.forest, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Listen", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.forest)
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = answer,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = colors.textPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-                is VoiceAiState.Error -> {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = colors.errorSoft,
-                            border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text("Could not reach assistant", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.error)
-                                Spacer(Modifier.height(4.dp))
-                                Text(aiState.message, style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
-                            }
-                        }
-                    }
-                }
-                else -> {}
-            }
-
-            // Primary Forest Green Search / Ask CTA + Cancel button
-            item {
-                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Check the question before searching.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    ThulirPrimaryPillButton(
-                        text = if (voiceLang == "ta") "விலை தேடு / கேள்" else "Ask Thulir",
-                        icon = Icons.Rounded.Search,
-                        enabled = transcript.isNotBlank() && aiState !is VoiceAiState.Loading,
-                        onClick = {
-                            isEditingText = false
-                            onAskGemini(transcript.trim(), voiceLang)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "voice_submit_button"
-                    )
-                    ThulirOutlinedPillButton(
-                        text = "Cancel",
-                        icon = Icons.Rounded.Close,
-                        onClick = {
-                            onStopTts()
-                            onBack()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "voice_cancel_button"
-                    )
-                }
-            }
-        }
-    }
-}

@@ -5,8 +5,16 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.BuddyConversationSession
+import com.example.ai.InterpretationState
+import com.example.ai.SystemInterpretation
 import com.example.ai.ThulirVoiceAiService
 import com.example.ai.VoiceAiState
+import com.example.ai.VoiceConversationTurn
+import kotlinx.coroutines.Job
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.data.BookmarkItem
 import com.example.data.ChatMessage
 import com.example.data.CommunityQuestion
@@ -99,8 +107,29 @@ class ThulirViewModel(
     private val _voiceAiState = MutableStateFlow<VoiceAiState>(VoiceAiState.Idle)
     val voiceAiState: StateFlow<VoiceAiState> = _voiceAiState.asStateFlow()
 
-    private val _voiceTranscript = MutableStateFlow("இன்றைய நெல் விலை என்ன?")
+    private val _voiceTranscript = MutableStateFlow("")
     val voiceTranscript: StateFlow<String> = _voiceTranscript.asStateFlow()
+
+    private val _buddyDraftText = MutableStateFlow("")
+    val buddyDraftText: StateFlow<String> = _buddyDraftText.asStateFlow()
+
+    private val _pendingBuddyQuery = MutableStateFlow<String?>(null)
+    val pendingBuddyQuery: StateFlow<String?> = _pendingBuddyQuery.asStateFlow()
+
+    private val _systemInterpretationState = MutableStateFlow<InterpretationState>(InterpretationState.Idle)
+    val systemInterpretationState: StateFlow<InterpretationState> = _systemInterpretationState.asStateFlow()
+
+    private val _voiceHistory = MutableStateFlow<List<VoiceConversationTurn>>(emptyList())
+    val voiceHistory: StateFlow<List<VoiceConversationTurn>> = _voiceHistory.asStateFlow()
+
+    private val _activeBuddySessionId = MutableStateFlow("session_${System.currentTimeMillis()}")
+    val activeBuddySessionId: StateFlow<String> = _activeBuddySessionId.asStateFlow()
+
+    private val _buddySessions = MutableStateFlow<List<BuddyConversationSession>>(emptyList())
+    val buddySessions: StateFlow<List<BuddyConversationSession>> = _buddySessions.asStateFlow()
+
+    private var activeVoiceJob: Job? = null
+    private var activeInterpretJob: Job? = null
 
     private val _marketLoading = MutableStateFlow(false)
     val marketLoading: StateFlow<Boolean> = _marketLoading.asStateFlow()
@@ -445,29 +474,160 @@ class ThulirViewModel(
         _toastMessage.value = "Report resolved"
     }
 
-    // --- Gemini Voice Assistant ---
+    // --- Thulir Buddy AI Assistant (Text + Voice + Conversation History) ---
     fun setVoiceTranscript(text: String) {
         _voiceTranscript.value = text
+    }
+
+    fun setBuddyDraftText(text: String) {
+        _buddyDraftText.value = text
     }
 
     fun setVoiceListening(listening: Boolean) {
         _voiceAiState.value = if (listening) VoiceAiState.Listening else VoiceAiState.Idle
     }
 
+    private fun currentBuddyTimeLabel(): String =
+        SimpleDateFormat("h:mm a", Locale.US).format(Date())
+
+    private fun syncActiveBuddySession(turns: List<VoiceConversationTurn>) {
+        if (turns.isEmpty()) return
+        val sessionId = _activeBuddySessionId.value
+        val title = turns.first().query.take(64)
+        val updatedAt = turns.last().timestampLabel.ifBlank { currentBuddyTimeLabel() }
+        val updatedSession = BuddyConversationSession(
+            id = sessionId,
+            title = title,
+            updatedAtLabel = updatedAt,
+            turns = turns
+        )
+        val remaining = _buddySessions.value.filterNot { it.id == sessionId }
+        _buddySessions.value = (listOf(updatedSession) + remaining).take(15)
+    }
+
+    fun interpretQueryForSystem(query: String, language: String) {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return
+        _voiceTranscript.value = trimmed
+        activeInterpretJob?.cancel()
+        activeInterpretJob = viewModelScope.launch {
+            _systemInterpretationState.value = InterpretationState.Loading
+            val res = voiceAiService.interpretForSystem(trimmed, userProfile.value, language)
+            res.onSuccess { interpreted ->
+                _systemInterpretationState.value = InterpretationState.Ready(interpreted)
+            }.onFailure { err ->
+                _systemInterpretationState.value = InterpretationState.Error(
+                    err.localizedMessage ?: "Unable to interpret query."
+                )
+            }
+        }
+    }
+
     fun askVoiceAssistant(query: String, language: String, onAnswerReady: (String) -> Unit = {}) {
-        _voiceTranscript.value = query
-        viewModelScope.launch {
-            voiceAiService.askStream(query, userProfile.value, language).collect { state ->
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return
+        _voiceTranscript.value = ""
+        _pendingBuddyQuery.value = trimmed
+
+        // Run real-time structured System Interpretation in parallel with the streaming Gemini answer
+        activeInterpretJob?.cancel()
+        var latestInterpretation: SystemInterpretation? = null
+        activeInterpretJob = viewModelScope.launch {
+            _systemInterpretationState.value = InterpretationState.Loading
+            voiceAiService.interpretForSystem(trimmed, userProfile.value, language)
+                .onSuccess { interpreted ->
+                    latestInterpretation = interpreted
+                    _systemInterpretationState.value = InterpretationState.Ready(interpreted)
+                    // Backfill interpretation into the latest conversation turn if answer already finished
+                    val turns = _voiceHistory.value
+                    if (turns.isNotEmpty() && turns.last().query == trimmed && turns.last().interpretation == null) {
+                        val updatedTurns = turns.dropLast(1) + turns.last().copy(interpretation = interpreted)
+                        _voiceHistory.value = updatedTurns
+                        syncActiveBuddySession(updatedTurns)
+                    }
+                }
+                .onFailure { err ->
+                    _systemInterpretationState.value = InterpretationState.Error(
+                        err.localizedMessage ?: "Unable to interpret query."
+                    )
+                }
+        }
+
+        activeVoiceJob?.cancel()
+        activeVoiceJob = viewModelScope.launch {
+            voiceAiService.askStream(
+                query = trimmed,
+                profile = userProfile.value,
+                language = language,
+                expenses = expenses.value,
+                cropTasks = cropTasks.value,
+                historyTurns = _voiceHistory.value
+            ).collect { state ->
                 _voiceAiState.value = state
-                if (state is VoiceAiState.Success) {
-                    onAnswerReady(state.answer)
+                when (state) {
+                    is VoiceAiState.Success -> {
+                        val nowLabel = currentBuddyTimeLabel()
+                        val turn = VoiceConversationTurn(
+                            id = "turn_${System.currentTimeMillis()}",
+                            query = trimmed,
+                            answer = state.answer,
+                            language = language,
+                            interpretation = latestInterpretation
+                                ?: (_systemInterpretationState.value as? InterpretationState.Ready)?.interpretation,
+                            timestampLabel = nowLabel
+                        )
+                        val updatedTurns = (_voiceHistory.value + turn).takeLast(20)
+                        _voiceHistory.value = updatedTurns
+                        _pendingBuddyQuery.value = null
+                        _voiceAiState.value = VoiceAiState.Idle
+                        syncActiveBuddySession(updatedTurns)
+                        onAnswerReady(state.answer)
+                    }
+                    is VoiceAiState.Error -> {
+                        // Preserve pendingBuddyQuery so Retry knows which question failed
+                    }
+                    else -> Unit
                 }
             }
         }
     }
 
-    fun resetVoiceAssistant() {
+    fun startNewBuddyConversation() {
+        syncActiveBuddySession(_voiceHistory.value)
+        activeVoiceJob?.cancel()
+        activeInterpretJob?.cancel()
+        _activeBuddySessionId.value = "session_${System.currentTimeMillis()}"
+        _voiceHistory.value = emptyList()
+        _pendingBuddyQuery.value = null
+        _voiceTranscript.value = ""
         _voiceAiState.value = VoiceAiState.Idle
+        _systemInterpretationState.value = InterpretationState.Idle
+    }
+
+    fun selectBuddyConversation(sessionId: String) {
+        val target = _buddySessions.value.firstOrNull { it.id == sessionId } ?: return
+        syncActiveBuddySession(_voiceHistory.value)
+        activeVoiceJob?.cancel()
+        activeInterpretJob?.cancel()
+        _activeBuddySessionId.value = target.id
+        _voiceHistory.value = target.turns
+        _pendingBuddyQuery.value = null
+        _voiceAiState.value = VoiceAiState.Idle
+        _systemInterpretationState.value = InterpretationState.Idle
+    }
+
+    fun clearVoiceConversation() {
+        startNewBuddyConversation()
+    }
+
+    fun resetVoiceAssistant() {
+        activeVoiceJob?.cancel()
+        activeInterpretJob?.cancel()
+        _voiceAiState.value = VoiceAiState.Idle
+        _systemInterpretationState.value = InterpretationState.Idle
+        if (_voiceAiState.value !is VoiceAiState.Error) {
+            _pendingBuddyQuery.value = null
+        }
     }
 
     private fun checkNetworkOnline(ctx: Context): Boolean {

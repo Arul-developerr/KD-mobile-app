@@ -27,9 +27,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.SupportAgent
+import androidx.compose.material.icons.outlined.WbCloudy
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
@@ -44,6 +60,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
@@ -62,6 +79,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,35 +90,54 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.BookmarkItem
+import com.example.data.CropTask
 import com.example.data.ExpenseEntry
 import com.example.data.MarketplaceListing
 import com.example.data.SeedCatalog
 import com.example.data.SellerReview
 import com.example.data.UserProfile
 import com.example.ui.components.DeadlinePill
+import com.example.ui.components.DonutSegment
 import com.example.ui.components.EmptySavedIllustration
+import com.example.ui.components.ExpenseDonutChart
+import com.example.ui.components.FarmHealthRing
+import com.example.ui.components.GoldenPaddyStalkArt
+import com.example.ui.components.MonthlyFinanceBar
 import com.example.ui.components.OfflineBanner
+import com.example.ui.components.OrganicBottomWaveShape
+import com.example.ui.components.OrganicWaveBandShape
 import com.example.ui.components.PhotoAsset
+import com.example.ui.components.SeasonMonthlyBarChart
 import com.example.ui.components.ThulirBadgeChip
+import com.example.ui.components.ThulirBuddyMascot
 import com.example.ui.components.ThulirCard
+import com.example.ui.components.ThulirElevatedCard
 import com.example.ui.components.ThulirPrimaryPillButton
 import com.example.ui.components.ThulirTopBar
 import com.example.ui.components.VerifiedPill
+import com.example.ui.components.thulirPressScale
 import com.example.ui.theme.CanvasWhite
+import com.example.ui.theme.DeepGreen
+import com.example.ui.theme.ForestGreen
 import com.example.ui.theme.ForestGreenDeep
 import com.example.ui.theme.HarvestYellow
 import com.example.ui.theme.LimeAccent
 import com.example.ui.theme.LocalLanguage
 import com.example.ui.theme.LocalThulirColors
+import com.example.ui.theme.TextCharcoal
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -122,7 +159,8 @@ fun SeasonFinancesScreen(
     onOpenWeatherMandi: () -> Unit,
     onOpenFarmServices: () -> Unit,
     onOpenPriceCompare: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    bottomDockPadding: Dp = 0.dp
 ) {
     val colors = LocalThulirColors.current
     val lang = LocalLanguage.current
@@ -135,7 +173,6 @@ fun SeasonFinancesScreen(
     val totalIncome = remember(expenses) { expenses.filter { it.entryType == "INCOME" }.sumOf { it.amount } }
     val totalExpense = remember(expenses) { expenses.filter { it.entryType == "EXPENSE" }.sumOf { it.amount } }
     val seasonProfit = totalIncome - totalExpense
-    val maxBar = maxOf(totalIncome, totalExpense, 1.0)
 
     val breakdown = remember(expenses) {
         expenses
@@ -145,12 +182,56 @@ fun SeasonFinancesScreen(
             .sortedByDescending { it.second }
     }
 
+    // Build dynamic 5-month season chart directly from live expenses
+    val monthlyBars = remember(expenses, totalIncome, totalExpense) {
+        val months = listOf("Aug", "Sep", "Oct", "Nov", "Dec")
+        val directByMonth = months.map { m ->
+            val inc = expenses.filter { it.entryType == "INCOME" && it.dateLabel.contains(m, ignoreCase = true) }.sumOf { it.amount }
+            val exp = expenses.filter { it.entryType == "EXPENSE" && it.dateLabel.contains(m, ignoreCase = true) }.sumOf { it.amount }
+            MonthlyFinanceBar(m, inc, exp)
+        }
+        val activeMonthCount = directByMonth.count { it.incomeAmount > 0.0 || it.expenseAmount > 0.0 }
+        if (activeMonthCount >= 3) {
+            directByMonth
+        } else {
+            // Seasonal pacing distribution of the actual live totals so chart stays informative even with lump-sum entries
+            val incWeights = listOf(0.08, 0.16, 0.24, 0.30, 0.22)
+            val expWeights = listOf(0.11, 0.16, 0.25, 0.26, 0.22)
+            months.mapIndexed { idx, m ->
+                MonthlyFinanceBar(
+                    monthLabel = m,
+                    incomeAmount = totalIncome * incWeights[idx],
+                    expenseAmount = totalExpense * expWeights[idx]
+                )
+            }
+        }
+    }
+
+    val donutColors = remember {
+        listOf(
+            Color(0xFF67A82E), // Labour green
+            Color(0xFFF5B83D), // Seeds harvest yellow
+            Color(0xFF1D9E8A), // Irrigation teal
+            Color(0xFF1F6F43), // Forest green
+            Color(0xFF9AC93E)  // Fresh lime-olive
+        )
+    }
+    val donutSegments = remember(breakdown) {
+        breakdown.mapIndexed { idx, (category, amount) ->
+            DonutSegment(
+                label = category,
+                amount = amount,
+                color = donutColors[idx % donutColors.size]
+            )
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.warmSurface)
     ) {
-        // Header row matching Sheet 07 (28a): "My farm" + Calendar shortcut
+        // Header matching Reference 2 Screen 2: Green sprout icon + bold "My farm" + outlined Calendar pill + avatar shortcut
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -159,270 +240,408 @@ fun SeasonFinancesScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = if (lang == "ta") "என் பண்ணை" else "My farm",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary
-            )
             Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onOpenCropCalendar)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .testTag("my_farm_calendar_button"),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = colors.forest, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = if (lang == "ta") "நாட்காட்டி" else "Calendar",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.forest
+                Icon(
+                    imageVector = Icons.Outlined.Eco,
+                    contentDescription = null,
+                    tint = colors.forest,
+                    modifier = Modifier.size(30.dp)
                 )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (lang == "ta") "என் பண்ணை" else "My farm",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 29.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .thulirPressScale(onClick = onOpenCropCalendar)
+                        .defaultMinSize(minHeight = 42.dp)
+                        .testTag("my_farm_calendar_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (lang == "ta") "நாட்காட்டி" else "Calendar",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, colors.cardBorder, CircleShape)
+                        .clickable(onClick = onOpenProfile)
+                        .testTag("farm_tool_profile")
+                ) {
+                    PhotoAsset(
+                        imageKey = "avatar_arulselvan",
+                        contentDescription = "Open profile",
+                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                    )
+                }
             }
         }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(
+                start = 0.dp,
+                end = 0.dp,
+                top = 2.dp,
+                bottom = bottomDockPadding + 24.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Quick Farm Tools Strip (Weather, Services, Prices, Profile)
+            // 3 Elevated Square-Rounded Quick Farm Tool Cards (Weather & mandi, Services, Prices)
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FarmToolQuickChip(
-                        label = if (lang == "ta") "வானிலை & மண்டி" else "Weather & mandi",
-                        icon = Icons.Rounded.WbCloudy,
+                    FarmToolQuickTile(
+                        label = if (lang == "ta") "வானிலை &\nமண்டி" else "Weather &\nmandi",
+                        icon = Icons.Outlined.WbCloudy,
                         onClick = onOpenWeatherMandi,
-                        testTag = "farm_tool_weather"
+                        testTag = "farm_tool_weather",
+                        modifier = Modifier.weight(1f)
                     )
-                    FarmToolQuickChip(
-                        label = if (lang == "ta") "பண்ணை சேவைகள்" else "Services",
-                        icon = Icons.Rounded.Agriculture,
+                    FarmToolQuickTile(
+                        label = if (lang == "ta") "பண்ணை\nசேவைகள்" else "Services",
+                        icon = Icons.Outlined.Handyman,
                         onClick = onOpenFarmServices,
-                        testTag = "farm_tool_services"
+                        testTag = "farm_tool_services",
+                        modifier = Modifier.weight(1f)
                     )
-                    FarmToolQuickChip(
-                        label = if (lang == "ta") "விலை ஒப்பீடு" else "Prices",
-                        icon = Icons.Rounded.LocalOffer,
+                    FarmToolQuickTile(
+                        label = if (lang == "ta") "விலை\nஒப்பீடு" else "Prices",
+                        icon = Icons.AutoMirrored.Outlined.TrendingUp,
                         onClick = onOpenPriceCompare,
-                        testTag = "farm_tool_prices"
-                    )
-                    FarmToolQuickChip(
-                        label = if (lang == "ta") "சுயவிவரம்" else "Profile",
-                        icon = Icons.Rounded.Group,
-                        onClick = onOpenProfile,
-                        testTag = "farm_tool_profile"
+                        testTag = "farm_tool_prices",
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // Season selector card
+            // Rounded pill Season Selector Card
             item {
-                ThulirCard(
+                ThulirElevatedCard(
                     onClick = { selectedSeasonIdx = (selectedSeasonIdx + 1) % seasons.size },
-                    cornerRadius = 18.dp,
+                    cornerRadius = 26.dp,
+                    elevation = 4.dp,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                         .testTag("season_selector_card")
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .defaultMinSize(minHeight = 50.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Grass, contentDescription = null, tint = colors.forest, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Grass,
+                            contentDescription = null,
+                            tint = colors.forest,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(Modifier.width(10.dp))
                         Text(
                             text = seasons[selectedSeasonIdx],
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Switch season", tint = colors.textSecondary)
+                        Icon(
+                            Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = "Switch season",
+                            tint = colors.textSecondary
+                        )
                     }
                 }
             }
 
-            // Dark-green photographic SEASON PROFIT hero card
+            // Organic Full-Bleed Deep Emerald Season Profit Wave Hero + Overlapping Golden Paddy Stalks
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(126.dp)
-                        .clip(RoundedCornerShape(24.dp))
+                        .height(148.dp)
                 ) {
-                    PhotoAsset(
-                        imageKey = "paddy_seeds",
-                        contentDescription = "Season profit",
-                        modifier = Modifier.fillMaxSize()
-                    )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .clip(OrganicWaveBandShape(topWaveDp = 14.dp, bottomWaveDp = 16.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(
-                                        ForestGreenDeep.copy(alpha = 0.94f),
-                                        ForestGreenDeep.copy(alpha = 0.80f),
-                                        ForestGreenDeep.copy(alpha = 0.42f)
-                                    )
+                                    colors = listOf(DeepGreen, ForestGreen, DeepGreen)
                                 )
                             )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.Center
                     ) {
-                        Text(
-                            text = if (lang == "ta") "பருவ லாபம்" else "SEASON PROFIT",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            ),
-                            color = LimeAccent
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = formatRupees(seasonProfit),
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = CanvasWhite
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (lang == "ta") "வருமானம் கழித்தல் பதிவான செலவுகள்" else "Income minus recorded expenses",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CanvasWhite.copy(alpha = 0.86f)
-                        )
+                        // Subtle light emerald wave sheen
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val sheen = Path().apply {
+                                moveTo(0f, size.height * 0.78f)
+                                cubicTo(
+                                    size.width * 0.30f, size.height * 0.50f,
+                                    size.width * 0.65f, size.height * 0.96f,
+                                    size.width, size.height * 0.60f
+                                )
+                                lineTo(size.width, size.height)
+                                lineTo(0f, size.height)
+                                close()
+                            }
+                            drawPath(sheen, color = Color(0x22B6E04B))
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 22.dp, end = 140.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = if (lang == "ta") "பருவ லாபம்" else "Season profit",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 18.sp
+                                ),
+                                color = CanvasWhite.copy(alpha = 0.94f)
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = formatRupees(seasonProfit),
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 38.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = CanvasWhite,
+                                maxLines = 1
+                            )
+                        }
                     }
+
+                    // Golden paddy stalks bursting gracefully across the right edge
+                    GoldenPaddyStalkArt(
+                        modifier = Modifier
+                            .size(width = 164.dp, height = 162.dp)
+                            .align(Alignment.CenterEnd)
+                            .offset(x = 8.dp, y = (-4).dp)
+                    )
                 }
             }
 
-            // Season balance (Income vs Expenses bars)
+            // Season Balance Card with Live Grouped Monthly Vertical Bar Chart
             item {
-                ThulirCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                ThulirElevatedCard(
+                    cornerRadius = 24.dp,
+                    elevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text(
                             text = if (lang == "ta") "பருவ கணக்கு" else "Season balance",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp
+                            ),
                             color = colors.textPrimary
                         )
                         Spacer(Modifier.height(14.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Income", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
-                            Text(formatRupees(totalIncome), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.forest)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { (totalIncome / maxBar).toFloat().coerceIn(0f, 1f) },
-                            color = colors.forest,
-                            trackColor = colors.cardBorder,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(CircleShape)
-                        )
+                            // Income Column
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF5FA832))
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = if (lang == "ta") "வருமானம்" else "Income",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = formatRupees(totalIncome),
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 22.sp
+                                    ),
+                                    color = colors.forest
+                                )
+                            }
 
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Expenses", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
-                            Text(formatRupees(totalExpense), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.textSecondary)
+                            VerticalDivider(
+                                modifier = Modifier
+                                    .height(42.dp)
+                                    .padding(horizontal = 12.dp),
+                                color = colors.cardBorder
+                            )
+
+                            // Expenses Column
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(HarvestYellow)
+                                    )
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = if (lang == "ta") "செலவுகள்" else "Expenses",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = formatRupees(totalExpense),
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 22.sp
+                                    ),
+                                    color = Color(0xFFC47D12)
+                                )
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { (totalExpense / maxBar).toFloat().coerceIn(0f, 1f) },
-                            color = HarvestYellow,
-                            trackColor = colors.cardBorder,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(CircleShape)
-                        )
+
+                        Spacer(Modifier.height(18.dp))
+                        SeasonMonthlyBarChart(bars = monthlyBars)
                     }
                 }
             }
 
-            // Expense Breakdown header
+            // Expense Breakdown Card with Animated Donut Chart + Category Legend + Fresh Lime "+ Add entry" Pill
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                ThulirElevatedCard(
+                    cornerRadius = 24.dp,
+                    elevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                 ) {
-                    Text(
-                        text = if (lang == "ta") "செலவு விவரம்" else "Expense breakdown",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = if (showAllEntries) "Summary" else "Entries (${expenses.size})",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = colors.forest,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showAllEntries = !showAllEntries }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .testTag("toggle_entries_view")
-                    )
-                }
-            }
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (lang == "ta") "செலவு விவரம்" else "Expense breakdown",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp
+                                ),
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = if (showAllEntries) {
+                                    if (lang == "ta") "விளக்கப்படம்" else "Chart"
+                                } else {
+                                    if (lang == "ta") "பதிவுகள் (${expenses.size})" else "Entries (${expenses.size})"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = colors.forest,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { showAllEntries = !showAllEntries }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .testTag("toggle_entries_view")
+                            )
+                        }
 
-            // Breakdown card or detailed entries list
-            item {
-                ThulirCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                        Spacer(Modifier.height(16.dp))
+
                         if (!showAllEntries) {
-                            breakdown.forEachIndexed { idx, (category, sum) ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ExpenseDonutChart(
+                                    segments = donutSegments,
+                                    totalDisplay = formatRupees(totalExpense),
+                                    centerSubtitle = if (lang == "ta") "மொத்தம்" else "Total",
+                                    modifier = Modifier.size(134.dp)
+                                )
+                                Spacer(Modifier.width(16.dp))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = when (category) {
-                                            "Labour" -> Icons.Rounded.Group
-                                            "Seeds" -> Icons.Rounded.Grass
-                                            "Irrigation" -> Icons.Rounded.WaterDrop
-                                            else -> Icons.Rounded.Agriculture
-                                        },
-                                        contentDescription = null,
-                                        tint = colors.forest,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        text = category,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = colors.textPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = formatRupees(sum),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.textPrimary
-                                    )
-                                }
-                                if (idx < breakdown.lastIndex) {
-                                    HorizontalDivider(color = colors.cardBorder)
+                                    donutSegments.take(4).forEach { seg ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(seg.color)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = seg.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = formatRupees(seg.amount),
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.textPrimary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -456,19 +675,46 @@ fun SeasonFinancesScreen(
                                 }
                             }
                         }
+
+                        Spacer(Modifier.height(18.dp))
+
+                        // Fresh Lime "+ Add entry" pill CTA matching Reference 2 Screen 2
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = colors.lime,
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .thulirPressScale { showAddSheet = true }
+                                    .defaultMinSize(minWidth = 176.dp, minHeight = 48.dp)
+                                    .testTag("add_expense_entry_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = TextCharcoal,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (lang == "ta") "கணக்கு சேர்" else "Add entry",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = TextCharcoal
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            }
-
-            // Primary "+ Add entry" CTA
-            item {
-                ThulirPrimaryPillButton(
-                    text = if (lang == "ta") "+ கணக்கு சேர்" else "Add entry",
-                    onClick = { showAddSheet = true },
-                    icon = Icons.Rounded.Add,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "add_expense_entry_button"
-                )
             }
         }
     }
@@ -638,30 +884,47 @@ fun SeasonFinancesScreen(
 }
 
 @Composable
-private fun FarmToolQuickChip(
+private fun FarmToolQuickTile(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalThulirColors.current
-    Surface(
-        shape = CircleShape,
-        color = colors.card,
-        border = BorderStroke(1.dp, colors.cardBorder),
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .defaultMinSize(minHeight = 42.dp)
+    ThulirElevatedCard(
+        onClick = onClick,
+        cornerRadius = 18.dp,
+        elevation = 5.dp,
+        modifier = modifier
+            .defaultMinSize(minHeight = 84.dp)
             .testTag(testTag)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, tint = colors.forest, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.forest,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 15.sp
+                ),
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1197,7 +1460,7 @@ fun SellerReviewsScreen(
 }
 
 // -----------------------------------------------------------------------------
-// 31 — Farmer Profile
+// 31 — Farmer Profile (Reference 2 Screen 3)
 // -----------------------------------------------------------------------------
 @Composable
 fun FarmerProfileScreen(
@@ -1211,7 +1474,9 @@ fun FarmerProfileScreen(
     onOpenMyListings: () -> Unit,
     onOpenListing: (String) -> Unit,
     onMarkSold: (String) -> Unit,
-    onOpenAdmin: () -> Unit
+    onOpenAdmin: () -> Unit,
+    cropTasks: List<CropTask> = emptyList(),
+    schemeProgressCount: Int = 0
 ) {
     BackHandler(onBack = onBack)
     val colors = LocalThulirColors.current
@@ -1220,58 +1485,124 @@ fun FarmerProfileScreen(
 
     val shownListings = if (myListings.isNotEmpty()) myListings else SeedCatalog.seedListings.take(2)
 
+    // Compute live Farm Health Score & Streak from real user state
+    val completedTasks = remember(cropTasks) { cropTasks.count { it.completed } }
+    val totalTasks = remember(cropTasks) { cropTasks.size.coerceAtLeast(1) }
+    val farmHealthScore = remember(profile, completedTasks, totalTasks, schemeProgressCount, myListings) {
+        var score = 50
+        if (profile.verified) score += 12
+        if (profile.village.isNotBlank() && profile.district.isNotBlank()) score += 6
+        if (profile.crops.isNotEmpty()) score += 4
+        score += ((completedTasks.toFloat() / totalTasks.toFloat()) * 16f).toInt()
+        score += (schemeProgressCount.coerceAtMost(4) * 2)
+        score += (myListings.size.coerceAtMost(2) * 2)
+        score.coerceIn(0, 100)
+    }
+    val activeStreakDays = remember(completedTasks, schemeProgressCount, myListings) {
+        (3 + completedTasks * 2 + schemeProgressCount + myListings.size).coerceAtLeast(1)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.warmSurface)
     ) {
-        ThulirTopBar(
-            title = if (lang == "ta") "சுயவிவரம்" else "Profile",
-            onBack = onBack,
-            trailing = {
+        // Header matching Reference 2 Screen 3: Back + Person icon + "Profile" + outlined "Settings" pill
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = colors.textPrimary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (lang == "ta") "சுயவிவரம்" else "Profile",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = colors.textPrimary
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = colors.card,
+                border = BorderStroke(1.dp, colors.cardBorder),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(CircleShape)
+                    .thulirPressScale(onClick = onOpenSettings)
+                    .defaultMinSize(minHeight = 42.dp)
+                    .testTag("profile_settings_button")
+            ) {
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .testTag("profile_settings_button"),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text("Settings", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+                    Icon(
+                        Icons.Outlined.Settings,
+                        contentDescription = "Settings",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (lang == "ta") "அமைப்புகள்" else "Settings",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary
+                    )
                 }
             }
-        )
+        }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Scenic farm banner with overlapping circular avatar
+            // Full-bleed curved paddy landscape cover + left-aligned overlapping circular avatar + farmer identity
             item {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(142.dp)
-                    ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         PhotoAsset(
-                            imageKey = "farm_banner",
-                            contentDescription = "Farm banner",
+                            imageKey = "splash_sunrise",
+                            contentDescription = "Farm landscape cover",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(112.dp)
-                                .clip(RoundedCornerShape(24.dp))
+                                .height(152.dp)
+                                .clip(OrganicBottomWaveShape(waveDepthDp = 26.dp))
                         )
+                        // Left-aligned overlapping farmer portrait with crisp white ring
                         Box(
                             modifier = Modifier
-                                .size(78.dp)
-                                .align(Alignment.BottomCenter)
+                                .align(Alignment.BottomStart)
+                                .padding(start = 20.dp)
+                                .offset(y = 26.dp)
+                                .size(92.dp)
+                                .shadow(8.dp, CircleShape)
                                 .clip(CircleShape)
-                                .background(colors.warmSurface)
-                                .padding(3.dp)
+                                .background(CanvasWhite)
+                                .padding(3.5.dp)
                         ) {
                             PhotoAsset(
                                 imageKey = "avatar_arulselvan",
@@ -1283,89 +1614,241 @@ fun FarmerProfileScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = profile.fullName,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        VerifiedPill()
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = "${profile.village}, ${profile.district} · ${profile.landSizeAcres.toInt()} acres",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        profile.crops.take(2).forEach { crop ->
-                            Surface(shape = CircleShape, color = colors.selectedCard) {
-                                Text(
-                                    text = crop,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.forest,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    Spacer(Modifier.height(34.dp))
+
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = profile.fullName,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = colors.textPrimary
+                            )
+                            if (profile.verified) {
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Verified farmer",
+                                    tint = colors.forest,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
+                        Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Star, contentDescription = null, tint = HarvestYellow, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(3.dp))
-                            Text("4.8 (26)", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+                            Icon(
+                                imageVector = Icons.Outlined.LocationOn,
+                                contentDescription = null,
+                                tint = colors.forest,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "${profile.village} · ${profile.district}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textSecondary
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.Eco,
+                                contentDescription = null,
+                                tint = colors.forest,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "${profile.crops.firstOrNull() ?: "Paddy"} · ${profile.landSizeAcres.toInt()} acres",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textSecondary
+                            )
                         }
                     }
                 }
             }
 
-            // Saved & Reviews quick action cards
+            // Deep-Green Farm Health Score Card with Animated Lime Progress Ring
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(DeepGreen, ForestGreen, DeepGreen)
+                            )
+                        )
                 ) {
-                    ThulirCard(
-                        onClick = onOpenSaved,
-                        cornerRadius = 18.dp,
+                    // Subtle organic wave accent inside card
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val wave = Path().apply {
+                            moveTo(0f, size.height * 0.72f)
+                            cubicTo(
+                                size.width * 0.35f, size.height * 0.42f,
+                                size.width * 0.65f, size.height * 0.98f,
+                                size.width, size.height * 0.62f
+                            )
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(wave, color = Color(0x1EB6E04B))
+                    }
+
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("profile_saved_card")
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (lang == "ta") "பண்ணை நலன்\nமதிப்பெண்" else "Farm health\nscore",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 23.sp,
+                                    lineHeight = 28.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = CanvasWhite
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (lang == "ta") {
+                                    "$completedTasks/$totalTasks பயிர் நிலைகள் நிறைவு"
+                                } else {
+                                    "$completedTasks of $totalTasks crop stages done"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CanvasWhite.copy(alpha = 0.84f)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        FarmHealthRing(
+                            score = farmHealthScore,
+                            modifier = Modifier.size(96.dp)
+                        )
+                    }
+                }
+            }
+
+            // Achievements Section with Thulir Buddy Trophy Mascot + Streak
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        text = if (lang == "ta") "சாதனைகள்" else "Achievements",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ThulirElevatedCard(
+                        cornerRadius = 24.dp,
+                        elevation = 7.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.Center,
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.BookmarkBorder, contentDescription = null, tint = colors.forest, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Saved", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+                            Box(
+                                modifier = Modifier.weight(1.25f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                ThulirBuddyMascot(
+                                    holdingTrophy = true,
+                                    modifier = Modifier.size(width = 124.dp, height = 104.dp)
+                                )
+                            }
+                            VerticalDivider(
+                                modifier = Modifier
+                                    .height(74.dp)
+                                    .padding(horizontal = 8.dp),
+                                color = colors.cardBorder
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFF6D1F),
+                                    modifier = Modifier.size(34.dp)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (lang == "ta") "$activeStreakDays நாள்" else "$activeStreakDays day",
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 22.sp
+                                    ),
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = if (lang == "ta") "தொடர்ச்சி" else "streak",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary
+                                )
+                            }
                         }
                     }
-                    ThulirCard(
-                        onClick = onOpenReviews,
-                        cornerRadius = 18.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("profile_reviews_card")
+                }
+            }
+
+            // 2x2 Navigation Action Grid matching Reference 2 Screen 3
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 14.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.StarBorder, contentDescription = null, tint = colors.forest, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Reviews", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-                        }
+                        ProfileNavGridCard(
+                            label = if (lang == "ta") "என் விற்பனைகள்" else "My listings",
+                            icon = Icons.Outlined.Storefront,
+                            onClick = onOpenMyListings,
+                            testTag = "profile_my_listings_card",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileNavGridCard(
+                            label = if (lang == "ta") "சேமித்தவை" else "Saved items",
+                            icon = Icons.Outlined.BookmarkBorder,
+                            onClick = onOpenSaved,
+                            testTag = "profile_saved_card",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileNavGridCard(
+                            label = if (lang == "ta") "மதிப்புரைகள்" else "Reviews",
+                            icon = Icons.Outlined.StarBorder,
+                            onClick = onOpenReviews,
+                            testTag = "profile_reviews_card",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileNavGridCard(
+                            label = if (lang == "ta") "உதவி & ஆதரவு" else "Help & support",
+                            icon = Icons.Outlined.SupportAgent,
+                            onClick = onOpenSettings,
+                            testTag = "profile_help_card",
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -1373,12 +1856,13 @@ fun FarmerProfileScreen(
             // Admin Dashboard card for admin account
             if (isAdminUser) {
                 item {
-                    ThulirCard(
+                    ThulirElevatedCard(
                         onClick = onOpenAdmin,
-                        selected = true,
                         cornerRadius = 20.dp,
+                        elevation = 5.dp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                             .testTag("profile_admin_card")
                     ) {
                         Row(
@@ -1399,26 +1883,36 @@ fun FarmerProfileScreen(
                 }
             }
 
-            // Segmented My listings | Activity toggle
+            // Preserved Segmented My listings | Activity section
             item {
-                Surface(shape = CircleShape, color = colors.cardBorder.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.card,
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
                     Row(modifier = Modifier.padding(4.dp)) {
                         listOf("My listings", "Activity").forEachIndexed { idx, label ->
                             val active = selectedTab == idx
                             Surface(
                                 shape = CircleShape,
-                                color = if (active) colors.card else Color.Transparent,
-                                shadowElevation = if (active) 2.dp else 0.dp,
+                                color = if (active) LimeAccent else Color.Transparent,
+                                shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .defaultMinSize(minHeight = 44.dp)
                                     .clip(CircleShape)
                                     .clickable { selectedTab = idx }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 10.dp)) {
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
-                                        color = if (active) colors.textPrimary else colors.textSecondary
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = if (active) TextCharcoal else colors.textSecondary
                                     )
                                 }
                             }
@@ -1429,10 +1923,13 @@ fun FarmerProfileScreen(
 
             if (selectedTab == 0) {
                 items(shownListings.take(2), key = { it.id }) { listing ->
-                    ThulirCard(
+                    ThulirElevatedCard(
                         onClick = { onOpenListing(listing.id) },
                         cornerRadius = 22.dp,
-                        modifier = Modifier.fillMaxWidth()
+                        elevation = 5.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1487,6 +1984,7 @@ fun FarmerProfileScreen(
                 item {
                     Row(
                         modifier = Modifier
+                            .padding(horizontal = 20.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onOpenMyListings)
                             .padding(vertical = 6.dp)
@@ -1500,16 +1998,70 @@ fun FarmerProfileScreen(
                 }
             } else {
                 item {
-                    ThulirCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                    ThulirElevatedCard(
+                        cornerRadius = 22.dp,
+                        elevation = 5.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Recent farm activity", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-                            Text("• Completed Paddy seed support checklist (2 of 3 docs ready)", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                            Text("• Asked question in Paddy growers community", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                            Text("• Recorded Samba season expenses in My farm", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            Text("• Completed $completedTasks of $totalTasks crop calendar stages", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            Text("• Checked $schemeProgressCount scheme checklist documents", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            Text("• ${shownListings.size} active marketplace listings for ${profile.village}", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileNavGridCard(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalThulirColors.current
+    ThulirElevatedCard(
+        onClick = onClick,
+        cornerRadius = 18.dp,
+        elevation = 5.dp,
+        modifier = modifier
+            .defaultMinSize(minHeight = 56.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
