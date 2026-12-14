@@ -126,6 +126,7 @@ private sealed interface AppRoute {
     data object OfflineData : AppRoute
     data object AdminDashboard : AppRoute
     data object VoiceAssistant : AppRoute
+    data object OnboardingTour : AppRoute
 }
 
 @Composable
@@ -135,7 +136,8 @@ fun ThulirApp() {
     val scope = rememberCoroutineScope()
 
     val appPreferences = remember { AppPreferences(appContext) }
-    val settings by appPreferences.settingsFlow.collectAsStateWithLifecycle(initialValue = LocalAppSettings())
+    val loadedSettings by appPreferences.settingsFlow.collectAsStateWithLifecycle(initialValue = null)
+    val settings = loadedSettings ?: LocalAppSettings()
     val credentialManager = remember { CredentialManager.create(context) }
 
     val ttsManager = remember { TtsManager(appContext) }
@@ -153,10 +155,11 @@ fun ThulirApp() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    // Attempt silent CredentialManager auto-sign-in once when unauthenticated
+    // Attempt silent CredentialManager auto-sign-in only after the user has completed onboarding
     var autoSignInChecked by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null && !autoSignInChecked) {
+    LaunchedEffect(loadedSettings?.hasCompletedIntro) {
+        val persisted = loadedSettings ?: return@LaunchedEffect
+        if (persisted.hasCompletedIntro && Firebase.auth.currentUser == null && !autoSignInChecked) {
             autoSignInChecked = true
             attemptAutoSignIn(
                 context = context,
@@ -181,20 +184,41 @@ fun ThulirApp() {
         language = settings.language,
         onSpeak = { text -> ttsManager.speak(text, settings.language) }
     ) {
+        val readySettings = loadedSettings
         val user = currentUser
-        if (user == null) {
+        if (readySettings == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color(0xFFFFF9ED))
+            )
+        } else if (user == null) {
             UnauthenticatedFlow(
-                settings = settings,
+                settings = readySettings,
                 onSelectLanguage = { lang -> scope.launch { appPreferences.setLanguage(lang) } },
                 onToggleLanguage = {
-                    val next = if (settings.language == "ta") "en" else "ta"
+                    val next = if (readySettings.language == "ta") "en" else "ta"
                     scope.launch { appPreferences.setLanguage(next) }
                 },
                 onIntroCompleted = { scope.launch { appPreferences.setIntroDone(true) } },
+                onStopSpeaking = { ttsManager.stop() },
                 onSignedIn = {
                     scope.launch { appPreferences.setSignedOutOnce(false) }
                     currentUser = Firebase.auth.currentUser
                 }
+            )
+        } else if (!readySettings.hasCompletedIntro) {
+            // Show redesigned 3-slide onboarding once for upgraded sessions while preserving login
+            WelcomeCarouselScreen(
+                onFinish = {
+                    ttsManager.stop()
+                    scope.launch { appPreferences.setIntroDone(true) }
+                },
+                onBackToLanguage = {
+                    ttsManager.stop()
+                    scope.launch { appPreferences.setIntroDone(true) }
+                },
+                onStopSpeaking = { ttsManager.stop() }
             )
         } else {
             key(user.uid) {
@@ -212,7 +236,7 @@ fun ThulirApp() {
                 AuthenticatedThulirShell(
                     uid = user.uid,
                     viewModel = vm,
-                    settings = settings,
+                    settings = readySettings,
                     appPreferences = appPreferences,
                     ttsManager = ttsManager,
                     onSignOut = {
@@ -236,11 +260,12 @@ private fun UnauthenticatedFlow(
     onSelectLanguage: (String) -> Unit,
     onToggleLanguage: () -> Unit,
     onIntroCompleted: () -> Unit,
+    onStopSpeaking: () -> Unit,
     onSignedIn: () -> Unit
 ) {
     var stage by remember {
         mutableStateOf(
-            if (settings.signedOutOnce) UnauthStage.SIGN_IN else UnauthStage.SPLASH
+            if (settings.hasCompletedIntro && settings.signedOutOnce) UnauthStage.SIGN_IN else UnauthStage.SPLASH
         )
     }
 
@@ -249,9 +274,9 @@ private fun UnauthenticatedFlow(
             SplashScreen(
                 onFinished = {
                     stage = when {
+                        !settings.hasCompletedIntro -> UnauthStage.LANGUAGE
                         settings.signedOutOnce -> UnauthStage.SIGN_IN
-                        settings.hasCompletedIntro -> UnauthStage.SIGN_IN
-                        else -> UnauthStage.LANGUAGE
+                        else -> UnauthStage.SIGN_IN
                     }
                 }
             )
@@ -266,12 +291,17 @@ private fun UnauthenticatedFlow(
         }
 
         UnauthStage.WELCOME -> {
-            BackHandler { stage = UnauthStage.LANGUAGE }
             WelcomeCarouselScreen(
                 onFinish = {
+                    onStopSpeaking()
                     onIntroCompleted()
                     stage = UnauthStage.SIGN_IN
-                }
+                },
+                onBackToLanguage = {
+                    onStopSpeaking()
+                    stage = UnauthStage.LANGUAGE
+                },
+                onStopSpeaking = onStopSpeaking
             )
         }
 
@@ -303,6 +333,8 @@ private fun AuthenticatedThulirShell(
     val profile by viewModel.userProfile.collectAsStateWithLifecycle()
     val profileLoadedFromCloud by viewModel.profileLoadedFromCloud.collectAsStateWithLifecycle()
     val publicListings by viewModel.publicListings.collectAsStateWithLifecycle()
+    val demoListings by viewModel.demoListings.collectAsStateWithLifecycle()
+    val demoMandiRecords by viewModel.demoMandiRecords.collectAsStateWithLifecycle()
     val myListings by viewModel.myListings.collectAsStateWithLifecycle()
     val drafts by viewModel.drafts.collectAsStateWithLifecycle()
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
@@ -325,6 +357,8 @@ private fun AuthenticatedThulirShell(
     val voiceHistory by viewModel.voiceHistory.collectAsStateWithLifecycle()
     val buddySessions by viewModel.buddySessions.collectAsStateWithLifecycle()
     val activeBuddySessionId by viewModel.activeBuddySessionId.collectAsStateWithLifecycle()
+    val liveWeather by viewModel.liveWeather.collectAsStateWithLifecycle()
+    val isWeatherRefreshing by viewModel.isWeatherRefreshing.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(toastMessage) {
@@ -405,7 +439,8 @@ private fun AuthenticatedThulirShell(
         currentRoute !is AppRoute.EligibilityWizard &&
         currentRoute !is AppRoute.VoiceAssistant &&
         currentRoute !is AppRoute.AdminDashboard &&
-        currentRoute !is AppRoute.MessagesChat
+        currentRoute !is AppRoute.MessagesChat &&
+        currentRoute !is AppRoute.OnboardingTour
 
     val bookmarkedListingIds = remember(bookmarks) {
         bookmarks.filter { it.itemType == "LISTING" }.map { it.targetId }.toSet()
@@ -435,12 +470,12 @@ private fun AuthenticatedThulirShell(
                     SnackbarHost(
                         hostState = snackbarHostState,
                         modifier = Modifier.padding(
-                            bottom = if (!isExpanded && showNavigationChrome) 92.dp else 8.dp
+                            bottom = if (!isExpanded && showNavigationChrome) 104.dp else 8.dp
                         )
                     )
                 }
             ) { _ ->
-                val dockReservePadding = if (!isExpanded && showNavigationChrome) 92.dp else 0.dp
+                val dockReservePadding = if (!isExpanded && showNavigationChrome) 104.dp else 0.dp
                 val usesFloatingOverlayScroll = currentRoute is AppRoute.TabRoot
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -480,7 +515,7 @@ private fun AuthenticatedThulirShell(
                                     when (route.tab) {
                                         MainTab.HOME -> HomeDashboardScreen(
                                             profile = profile,
-                                            schemeProgress = schemeProgressMap["paddy_seed_support"],
+                                            schemeProgress = schemeProgressMap["micro_irrigation_support"],
                                             unreadCount = notifications.count { !it.read },
                                             isOffline = isOffline,
                                             isAdmin = viewModel.isAdminUser,
@@ -499,6 +534,9 @@ private fun AuthenticatedThulirShell(
                                             onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) },
                                             eligibilityInput = eligibilityInput,
                                             cropTasks = cropTasks,
+                                            liveWeather = liveWeather,
+                                            isWeatherRefreshing = isWeatherRefreshing,
+                                            onRefreshWeather = { viewModel.refreshLiveWeather(showFeedback = true) },
                                             bottomDockPadding = dockReservePadding
                                         )
 
@@ -518,6 +556,8 @@ private fun AuthenticatedThulirShell(
 
                                     MainTab.MARKET -> MarketplaceScreen(
                                         listings = publicListings,
+                                        demoListings = demoListings,
+                                        mandiRecords = demoMandiRecords,
                                         initialCategory = route.marketCategory,
                                         isLoading = marketLoading,
                                         bookmarkedIds = bookmarkedListingIds,
@@ -525,9 +565,14 @@ private fun AuthenticatedThulirShell(
                                         onOpenListing = { id -> navigate(AppRoute.ListingDetail(id)) },
                                         onOpenCreateListing = { navigate(AppRoute.CreateListing()) },
                                         onOpenMyListings = { navigate(AppRoute.MyListings) },
+                                        onOpenSaved = { navigate(AppRoute.SavedItems) },
                                         onOpenFarmServices = { navigate(AppRoute.FarmServices) },
                                         onToggleSave = { item ->
-                                            viewModel.toggleBookmark("LISTING", item.id, item.title, "${item.priceDisplay} · ${item.location}")
+                                            val subtitle = buildString {
+                                                append("${item.priceDisplay} · ${item.location}")
+                                                if (item.isDemo) append(" · Demo")
+                                            }
+                                            viewModel.toggleBookmark("LISTING", item.id, item.displayTitle(settings.language), subtitle)
                                         },
                                         onOpenVoiceAssistant = { navigate(AppRoute.VoiceAssistant) },
                                         bottomDockPadding = dockReservePadding
@@ -601,21 +646,25 @@ private fun AuthenticatedThulirShell(
                             }
 
                             is AppRoute.QuestionDetail -> {
-                                val question = questions.firstOrNull { it.id == route.questionId } ?: SeedCatalog.seedQuestions.first()
-                                val answers by remember(route.questionId) {
-                                    viewModel.observeAnswersFor(route.questionId)
-                                }.collectAsStateWithLifecycle(initialValue = SeedCatalog.seedAnswers[route.questionId] ?: emptyList())
+                                val question = questions.firstOrNull { it.id == route.questionId }
+                                if (question == null) {
+                                    LaunchedEffect(route.questionId) { popBack() }
+                                } else {
+                                    val answers by remember(route.questionId) {
+                                        viewModel.observeAnswersFor(route.questionId)
+                                    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-                                QuestionDetailScreen(
-                                    question = question,
-                                    answers = answers,
-                                    saved = viewModel.isBookmarked("QUESTION", question.id),
-                                    onToggleSave = {
-                                        viewModel.toggleBookmark("QUESTION", question.id, question.question, "${question.authorName} · ${question.cropGroup}")
-                                    },
-                                    onPostAnswer = { text -> viewModel.postAnswer(question.id, text) },
-                                    onBack = { popBack() }
-                                )
+                                    QuestionDetailScreen(
+                                        question = question,
+                                        answers = answers,
+                                        saved = viewModel.isBookmarked("QUESTION", question.id),
+                                        onToggleSave = {
+                                            viewModel.toggleBookmark("QUESTION", question.id, question.question, "${question.authorName} · ${question.cropGroup}")
+                                        },
+                                        onPostAnswer = { text -> viewModel.postAnswer(question.id, text) },
+                                        onBack = { popBack() }
+                                    )
+                                }
                             }
 
                             AppRoute.FarmerMentors -> FarmerMentorsScreen(
@@ -659,19 +708,33 @@ private fun AuthenticatedThulirShell(
                             is AppRoute.ListingDetail -> {
                                 val listing = publicListings.firstOrNull { it.id == route.listingId }
                                     ?: myListings.firstOrNull { it.id == route.listingId }
-                                    ?: SeedCatalog.seedListings.first()
-                                ListingDetailScreen(
-                                    listing = listing,
-                                    saved = viewModel.isBookmarked("LISTING", listing.id),
-                                    onToggleSave = {
-                                        viewModel.toggleBookmark("LISTING", listing.id, listing.title, "${listing.priceDisplay} · ${listing.location}")
-                                    },
-                                    onOpenSellerReviews = { sellerName ->
-                                        navigate(AppRoute.SellerReviews(listing.sellerId, sellerName))
-                                    },
-                                    onOpenChat = { id, name, role -> navigate(AppRoute.MessagesChat(id, name, role)) },
-                                    onBack = { popBack() }
-                                )
+                                    ?: demoListings.firstOrNull { it.id == route.listingId }
+                                if (listing == null) {
+                                    LaunchedEffect(route.listingId) { popBack() }
+                                } else {
+                                    ListingDetailScreen(
+                                        listing = listing,
+                                        saved = viewModel.isBookmarked("LISTING", listing.id),
+                                        onToggleSave = {
+                                            val subtitle = buildString {
+                                                append("${listing.priceDisplay} · ${listing.location}")
+                                                if (listing.isDemo) append(" · Demo")
+                                            }
+                                            viewModel.toggleBookmark("LISTING", listing.id, listing.displayTitle(settings.language), subtitle)
+                                        },
+                                        onOpenSellerReviews = { sellerName ->
+                                            if (!listing.isDemo) {
+                                                navigate(AppRoute.SellerReviews(listing.sellerId, sellerName))
+                                            }
+                                        },
+                                        onOpenChat = { id, name, role ->
+                                            if (!listing.isDemo && listing.contactEnabled) {
+                                                navigate(AppRoute.MessagesChat(id, name, role))
+                                            }
+                                        },
+                                        onBack = { popBack() }
+                                    )
+                                }
                             }
 
                             is AppRoute.CreateListing -> CreateListingWizardScreen(
@@ -705,7 +768,9 @@ private fun AuthenticatedThulirShell(
                                 profile = profile,
                                 onBack = { popBack() },
                                 onOpenChat = { id, name, role -> navigate(AppRoute.MessagesChat(id, name, role)) },
-                                onPostJobSubmitted = { msg -> viewModel.showToast(msg) }
+                                onPostJobSubmitted = { msg -> viewModel.showToast(msg) },
+                                equipmentListings = publicListings.filter { it.category == "EQUIPMENT" },
+                                onOpenCreateListing = { navigate(AppRoute.CreateListing()) }
                             )
 
                             AppRoute.WeatherAndMandi -> WeatherAndMandiScreen(
@@ -716,7 +781,10 @@ private fun AuthenticatedThulirShell(
                                 onBack = { popBack() },
                                 onRetrySync = { viewModel.refreshConnectivity() },
                                 onTogglePriceAlert = { viewModel.togglePriceAlert() },
-                                onOpenOfflineData = { navigate(AppRoute.OfflineData) }
+                                onOpenOfflineData = { navigate(AppRoute.OfflineData) },
+                                liveWeather = liveWeather,
+                                isWeatherRefreshing = isWeatherRefreshing,
+                                onRefreshWeather = { viewModel.refreshLiveWeather(showFeedback = true) }
                             )
 
                             AppRoute.CropCalendar -> CropCalendarScreen(
@@ -725,7 +793,14 @@ private fun AuthenticatedThulirShell(
                                 onBack = { popBack() },
                                 onToggleTaskDone = { task -> viewModel.toggleCropTaskDone(task) },
                                 onAddTask = { title, subtitle, date -> viewModel.addCropTask(title, subtitle, date) },
-                                onRemindClick = { viewModel.showToast("Crop stage reminder scheduled") }
+                                onRemindClick = { viewModel.showToast("Crop stage reminder scheduled") },
+                                cropSowingPlan = settings.cropSowingPlan,
+                                onSaveCropSowingPlan = { plan ->
+                                    scope.launch { appPreferences.saveCropSowingPlan(plan) }
+                                    viewModel.showToast(
+                                        if (settings.language == "ta") "விதைப்புத் திட்டம் சேமிக்கப்பட்டது" else "Field sowing plan saved"
+                                    )
+                                }
                             )
 
                             AppRoute.SavedItems -> SavedItemsScreen(
@@ -746,7 +821,7 @@ private fun AuthenticatedThulirShell(
                                 reviews = reviews,
                                 onBack = { popBack() },
                                 onPostReview = { stars, comment ->
-                                    viewModel.postReview(route.sellerId, route.sellerName, "Paddy seed · ADT 43", stars, comment)
+                                    viewModel.postReview(route.sellerId, route.sellerName, "Marketplace transaction", stars, comment)
                                 }
                             )
 
@@ -757,7 +832,7 @@ private fun AuthenticatedThulirShell(
                                 onBack = { popBack() },
                                 onOpenSettings = { navigate(AppRoute.Settings) },
                                 onOpenSaved = { navigate(AppRoute.SavedItems) },
-                                onOpenReviews = { navigate(AppRoute.SellerReviews("mentor_ravi", "Ravi M")) },
+                                onOpenReviews = { navigate(AppRoute.SellerReviews(uid, profile.fullName.ifBlank { "My Reviews" })) },
                                 onOpenMyListings = { navigate(AppRoute.MyListings) },
                                 onOpenListing = { id -> navigate(AppRoute.ListingDetail(id)) },
                                 onMarkSold = { id -> viewModel.markListingSold(id) },
@@ -782,11 +857,24 @@ private fun AuthenticatedThulirShell(
                                     scope.launch { appPreferences.setDarkMode(enabled) }
                                 },
                                 onOpenOfflineData = { navigate(AppRoute.OfflineData) },
+                                onOpenOnboardingTour = { navigate(AppRoute.OnboardingTour) },
                                 onOpenAdmin = { navigate(AppRoute.AdminDashboard) },
                                 onReportProblem = { reason ->
                                     viewModel.reportWrongPrice("app_general", "Thulir App", reason)
                                 },
                                 onConfirmLogout = onSignOut
+                            )
+
+                            AppRoute.OnboardingTour -> WelcomeCarouselScreen(
+                                onFinish = {
+                                    ttsManager.stop()
+                                    popBack()
+                                },
+                                onBackToLanguage = {
+                                    ttsManager.stop()
+                                    popBack()
+                                },
+                                onStopSpeaking = { ttsManager.stop() }
                             )
 
                             AppRoute.OfflineData -> OfflineDataScreen(
@@ -822,7 +910,8 @@ private fun AuthenticatedThulirShell(
                                     cropTasks = cropTasks,
                                     eligibilityInput = eligibilityInput,
                                     isOffline = isOffline,
-                                    lastSyncLabel = settings.lastSyncLabel
+                                    lastSyncLabel = settings.lastSyncLabel,
+                                    liveWeather = liveWeather
                                 ),
                                 language = settings.language,
                                 draftText = buddyDraftText,

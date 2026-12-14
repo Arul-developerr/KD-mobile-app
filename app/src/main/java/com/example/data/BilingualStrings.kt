@@ -9,8 +9,9 @@ object Bilingual {
     fun tabCommunity(lang: String) = pick(lang, "Community", "சமூகம்")
     fun tabFarm(lang: String) = pick(lang, "Farm", "பண்ணை")
 
-    fun greeting(lang: String, firstName: String): String {
-        return if (lang == "ta") "வணக்கம், $firstName!" else "வணக்கம், $firstName!"
+    fun greeting(lang: String, firstName: String?): String {
+        val clean = firstName?.trim().orEmpty()
+        return if (clean.isBlank()) "வணக்கம்!" else "வணக்கம், $clean!"
     }
 
     fun listen(lang: String) = pick(lang, "Listen", "கேள்")

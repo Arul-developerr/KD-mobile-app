@@ -18,16 +18,16 @@ val HarvestYellow = Color(0xFFF5B83D)
 val HarvestSoft = Color(0xFFFDF3DC)
 val HarvestText = Color(0xFF7D5708)
 val SoilBrown = Color(0xFF7A5539)
-val TextCharcoal = Color(0xFF1D211B)
+val TextCharcoal = Color(0xFF14271A)
 val TextSecondary = Color(0xFF555B51)
-val BorderHairline = Color(0xFFE7E4DA)
+val BorderHairline = Color(0xFFE3DFD3)
 val ErrorRed = Color(0xFFAE342D)
 val ErrorSoft = Color(0xFFFBE9E8)
 
 // Frosted glass dock & natural shadow tones
-val GlassDockLight = Color(0xEBFFFFFF)
-val GlassDockBorderLight = Color(0xFFE3E5DC)
-val NaturalShadowLight = Color(0x1C1D211B)
+val GlassDockLight = Color(0xF2FFFFFF)
+val GlassDockBorderLight = Color(0xFFDCDFD3)
+val NaturalShadowLight = Color(0x4D14271A)
 
 // Dark Mode Tokens
 val DarkCanvas = Color(0xFF101511)

@@ -137,13 +137,13 @@ fun EligibilityWizardScreen(
     }
     val stepMeta = when (step) {
         1 -> Triple(Bilingual.pick(lang, "Location", "இடம்"), "pmfby_crop_insurance", Icons.Outlined.LocationOn)
-        2 -> Triple(Bilingual.pick(lang, "Crop", "பயிர்"), "paddy_seed_support", Icons.Outlined.Eco)
-        3 -> Triple(Bilingual.pick(lang, "Land size", "நில அளவு"), "farm_mechanization_subsidy", Icons.Outlined.Straighten)
-        else -> Triple(Bilingual.pick(lang, "Tenure", "நில உரிமை"), "micro_irrigation_support", Icons.Outlined.Description)
+        2 -> Triple(Bilingual.pick(lang, "Crop", "பயிர்"), "micro_irrigation_support", Icons.Outlined.Eco)
+        3 -> Triple(Bilingual.pick(lang, "Land size", "நில அளவு"), "smam_farm_machinery", Icons.Outlined.Straighten)
+        else -> Triple(Bilingual.pick(lang, "Tenure", "நில உரிமை"), "integrated_horticulture", Icons.Outlined.Description)
     }
     val options = when (step) {
-        1 -> listOf("Thanjavur", "Tiruvarur", "Nagapattinam", "Another district")
-        2 -> listOf("Paddy", "Banana", "Sugarcane", "Other crop")
+        1 -> listOf("Nagapattinam", "Mayiladuthurai", "Thanjavur", "Tiruvarur", "Another district")
+        2 -> listOf("Paddy", "Banana", "Vegetables", "Sugarcane", "Other crop")
         3 -> listOf("Under 1 acre", "1 to 2.5 acres", "Over 2.5 to 5 acres", "More than 5 acres")
         else -> listOf("I own it", "I lease it", "Both owned and leased", "Other arrangement")
     }
@@ -353,9 +353,8 @@ fun SchemeDetailScreen(
     val context = LocalContext.current
     val reducedMotion = rememberReducedMotion()
     val scheme = SeedCatalog.schemes.firstOrNull { it.id == schemeId } ?: SeedCatalog.schemes.first()
-    val checkedDocs = progress?.checkedDocs ?: if (scheme.id == "paddy_seed_support") {
-        listOf("Identity proof", "Land record")
-    } else emptyList()
+    // Store readiness flags only; NEVER assume any document is pre-checked.
+    val checkedDocs = progress?.checkedDocs ?: emptyList()
     val reminderSet = progress?.reminderSet ?: false
     val breakdown = remember(scheme, eligibilityInput) {
         evaluateRuleBreakdown(scheme, eligibilityInput)
@@ -431,7 +430,9 @@ fun SchemeDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            HarvestDeadlineBadge(localizedDaysLeft(scheme.daysLeft, lang))
+                            HarvestDeadlineBadge(
+                                Bilingual.pick(lang, scheme.noticeStatusEn, scheme.noticeStatusTa)
+                            )
                             Surface(shape = CircleShape, color = CanvasWhite.copy(alpha = 0.20f)) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -503,11 +504,11 @@ fun SchemeDetailScreen(
                                 color = colors.textPrimary
                             )
                             if (breakdown.allMatched) {
-                                VerifiedPill(Bilingual.pick(lang, "Profile match", "பொருந்துகிறது"))
+                                VerifiedPill(Bilingual.pick(lang, "Topic match", "தலைப்பு பொருத்தம்"))
                             } else {
                                 Surface(shape = CircleShape, color = colors.harvestSoft) {
                                     Text(
-                                        text = Bilingual.pick(lang, "Check criteria", "நிபந்தனை சரிபார்"),
+                                        text = Bilingual.pick(lang, "Check local notice", "அறிவிப்பு சரிபார்"),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = colors.harvestText,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -554,20 +555,28 @@ fun SchemeDetailScreen(
                         }
 
                         Spacer(Modifier.height(10.dp))
+                        val caveatText = if (lang == "ta") scheme.caveatTa else scheme.caveatEn
+                        if (!caveatText.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.harvestSoft,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = caveatText,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.harvestText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
                         Text(
-                            text = if (breakdown.allMatched) {
-                                Bilingual.pick(
-                                    lang,
-                                    "Your farm profile matches this scheme. The agriculture department confirms final eligibility.",
-                                    "உங்கள் பண்ணை விவரங்கள் இத்திட்டத்திற்குப் பொருந்துகின்றன. இறுதித் தகுதியை வேளாண்மைத் துறை உறுதி செய்யும்."
-                                )
-                            } else {
-                                Bilingual.pick(
-                                    lang,
-                                    "Some rules need review based on your current profile. Verify guidelines on the official portal.",
-                                    "உங்கள் தற்போதைய விவரங்களின்படி சில நிபந்தனைகளை அதிகாரப்பூர்வ தளத்தில் சரிபார்க்கவும்."
-                                )
-                            },
+                            text = Bilingual.pick(
+                                lang,
+                                "Discovery match only — confirm current notice, open window, unit costs, and exact documents with the local agriculture or horticulture office.",
+                                "இது தகவல் பொருத்தம் மட்டுமே — தற்போதைய அறிவிப்பு, விண்ணப்ப நிலை மற்றும் ஆவணங்களை உள்ளூர் வேளாண்/தோட்டக்கலை அலுவலகத்தில் உறுதிப்படுத்தவும்."
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -584,11 +593,22 @@ fun SchemeDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = Bilingual.pick(lang, "Documents", "தேவையான ஆவணங்கள்"),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = Bilingual.pick(lang, "Documents checklist", "ஆவண சரிபார்ப்புப் பட்டியல்"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = Bilingual.pick(
+                                        lang,
+                                        "Readiness flags only (no uploads) · Confirm exact list locally",
+                                        "தயார் நிலை குறிப்பு மட்டுமே · உள்ளூர் பட்டியலை உறுதிப்படுத்தவும்"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary
+                                )
+                            }
                             Text(
                                 text = "${checkedDocs.size} / ${scheme.requiredDocs.size}",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),

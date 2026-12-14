@@ -3,6 +3,7 @@ package com.example.ai
 import android.util.Log
 import com.example.data.CropTask
 import com.example.data.ExpenseEntry
+import com.example.data.LiveWeatherReport
 import com.example.data.UserProfile
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -116,12 +117,13 @@ class ThulirVoiceAiService {
             Rules:
             - Respond in the same language the farmer used (natural spoken Tamil if the query contains Tamil script, Tanglish, or preferred language is 'ta'; clear simple English otherwise).
             - Keep answers concise (3-5 short practical sentences) so they sound natural when read aloud by Text-to-Speech.
-            - Use grounded local context from the Thulir system when answering:
-              • Thanjavur mandi prices: Paddy Common ₹2,350/quintal (up ₹50 today), Fresh Tomatoes ₹28/kg (up ₹2), Poovan Banana ₹32/kg (stable).
-              • Local agro shops: Cauvery Agro (ADT 43 paddy seed ₹480/5kg, Neem oil ₹180/500ml, Chlorpyrifos ₹420/L), Green Field Seeds (ADT 43 ₹510/5kg), Delta Farm Store (ADT 43 ₹525/5kg).
-              • Weather in Kandiyur/Thanjavur: 28°C today, 70% rain likely after 4 pm — advise covering harvested grain and postponing foliar spraying.
-              • Active schemes: Paddy seed support (State, up to ₹1,200/acre, closes in 3 days), PMFBY Crop insurance (Central, 1.5% premium, closes in 9 days), Micro-irrigation drip subsidy (State, up to 100%, closes in 14 days), PM-KISAN (₹6,000/year).
-              • App features you can guide farmers to: Schemes eligibility checker, Community mentors, Local price comparison, Direct produce/seed/cattle marketplace, Equipment rental & farm labour finder, Crop calendar, and Season expense tracker.
+            - Use ONLY verified local reference data from the Thulir system and never invent prices, closing countdowns, or unverified shop stock:
+              • Nagapattinam Uzhavar Sandhai Tomato (Deshi): ₹28.00/kg (₹2,800/quintal) on 14 Dec 2026, down ₹2.50/kg (-8.2%) from ₹30.50 on 13 Dec (Source R7). This is a public market reference, not a seller lot.
+              • Paddy price note: Do NOT quote ₹2,350/quintal for Samba paddy. The verified reference is Thanjavur Regulated Market Paddy (Common) at ₹3,350/quintal (₹33.50/kg, range ₹3,200–3,500) on 10 Dec 2026 (Historical, Source A7). It is a different market, date, and classification than Samba paddy.
+              • Weather: Always quote the live weather forecast or dated IMD station 43347 bulletin supplied in the live context below. Never invent a 4 pm rain time or current thermometer reading when only a forecast range (23–31°C) is available.
+              • Schemes (Nagapattinam Horticulture R3 & PIB Central R5): Never quote fake closing countdowns or claim personal approval — tell the farmer to check the current notice locally. Micro-irrigation offers 100% for small/marginal farmers and 75% for others (5 ha ceiling, lateral replacement after 7 years; verify current unit costs). Rainfed Area Development uses 100 ha selected clusters (cluster threshold, not individual farmer holding). Crop insurance: verify current notified village, crop, season, and insurer. SMSP is a discovery topic, not proof of a local paddy seed subsidy.
+              • TNAU Rice Seasons (Nagapattinam & Mayiladuthurai, T4/R6): Kuruvai (July, <120 days, 16 varieties including ADT36, ADT43, CO51, ASD16), Samba (August, >145 days — never say 135 days: ADT51, ADT52, CR1009 Sub1), Late Samba / Thaladi (September, 17 varieties including ADT38, CO43, Improved White Ponni, TKM13), Navarai (Dec–Jan, <120 days, 16 varieties).
+              • Local offices: ICAR Krishi Vigyan Kendra, Sikkal (Nagapattinam 611108, phone 04365-299806, email kvksikkal@tnfu.ac.in — confirm dates before visiting) and Joint Director of Agriculture, Nagapattinam 611003.
             - Do NOT use markdown symbols (*, #, **, bullet dashes) so spoken Tamil and English TTS audio reads smoothly.
             """.trimIndent()
         )
@@ -306,7 +308,8 @@ class ThulirVoiceAiService {
         language: String,
         expenses: List<ExpenseEntry> = emptyList(),
         cropTasks: List<CropTask> = emptyList(),
-        historyTurns: List<VoiceConversationTurn> = emptyList()
+        historyTurns: List<VoiceConversationTurn> = emptyList(),
+        liveWeather: LiveWeatherReport? = null
     ): Flow<VoiceAiState> = flow {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
@@ -320,9 +323,13 @@ class ThulirVoiceAiService {
 
         val enrichedPrompt = buildString {
             append("Farmer live system context: ")
-            append("Name=${profile.fullName}, District=${profile.district}, Village=${profile.village}, ")
+            append("Name=${profile.fullName.ifBlank { "Farmer" }}, District=${profile.district}, Village=${profile.village}, ")
             append("Crops=${profile.crops.joinToString(", ")}, Land=${profile.landSizeAcres} acres, ")
-            append("Season income=₹$totalIncome, Season expenses=₹$totalExpense, Profit=₹${totalIncome - totalExpense}, ")
+            append("Recorded income=₹$totalIncome, Recorded expenses=₹$totalExpense, Profit=₹${totalIncome - totalExpense} (unsold stock and offers excluded), ")
+            if (liveWeather != null) {
+                val weatherMode = if (liveWeather.isLive) "LIVE Open-Meteo" else "DATED IMD FALLBACK (${liveWeather.stationId}, issued ${liveWeather.issueDate})"
+                append("Weather [$weatherMode] for ${liveWeather.district}: ${liveWeather.primaryTempDisplay()}, ${liveWeather.conditionEn}, advisory: ${liveWeather.advisoryEn}, ")
+            }
             if (nextTask != null) {
                 append("Next crop stage=${nextTask.stageTitle} (${nextTask.subtitle}, ${nextTask.dateLabel}), ")
             }

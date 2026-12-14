@@ -2,7 +2,9 @@ package com.example.viewmodel
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.BuddyConversationSession
@@ -11,22 +13,21 @@ import com.example.ai.SystemInterpretation
 import com.example.ai.ThulirVoiceAiService
 import com.example.ai.VoiceAiState
 import com.example.ai.VoiceConversationTurn
-import kotlinx.coroutines.Job
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.example.data.BookmarkItem
 import com.example.data.ChatMessage
 import com.example.data.CommunityQuestion
 import com.example.data.CropTask
+import com.example.data.DemoMandiRecord
+import com.example.data.DemoMarketCatalog
 import com.example.data.EligibilityInput
 import com.example.data.ExpenseEntry
 import com.example.data.ListingDraft
+import com.example.data.LiveWeatherReport
+import com.example.data.LiveWeatherService
 import com.example.data.MarketplaceListing
 import com.example.data.NotificationRecord
 import com.example.data.QuestionAnswer
 import com.example.data.SchemeProgress
-import com.example.data.SeedCatalog
 import com.example.data.SellerReview
 import com.example.data.ThulirRepository
 import com.example.data.UserProfile
@@ -34,15 +35,22 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class AdminQueueItem(
     val id: String,
@@ -84,25 +92,16 @@ class ThulirViewModel(
     private val _priceAlertEnabled = MutableStateFlow(false)
     val priceAlertEnabled: StateFlow<Boolean> = _priceAlertEnabled.asStateFlow()
 
-    private val _notifications = MutableStateFlow(SeedCatalog.defaultNotifications)
-    val notifications: StateFlow<List<NotificationRecord>> = _notifications.asStateFlow()
+    // --- Real-time Weather State (Open-Meteo live forecast + honest IMD 43347 fallback) ---
+    private val _liveWeather = MutableStateFlow(LiveWeatherService.imdFallbackBulletin("Nagapattinam"))
+    val liveWeather: StateFlow<LiveWeatherReport> = _liveWeather.asStateFlow()
 
-    private val _adminQueue = MutableStateFlow(
-        listOf(
-            AdminQueueItem("aq1", "Kumar S", "SELLER", "Kandiyur", "avatar_kumar"),
-            AdminQueueItem("aq2", "Cauvery Agro", "SHOP", "Thanjavur", "agro_shop"),
-            AdminQueueItem("aq3", "Green Field Seeds", "SHOP", "Thiruvaiyaru", "paddy_seeds")
-        )
-    )
-    val adminQueue: StateFlow<List<AdminQueueItem>> = _adminQueue.asStateFlow()
+    private val _isWeatherRefreshing = MutableStateFlow(false)
+    val isWeatherRefreshing: StateFlow<Boolean> = _isWeatherRefreshing.asStateFlow()
 
-    private val _adminReports = MutableStateFlow(
-        listOf(
-            AdminReportItem("ar1", "Delta Farm Store · Tomato seed", "Price older than 5 days", "OPEN"),
-            AdminReportItem("ar2", "Duplicate produce post", "Same photo posted twice", "OPEN")
-        )
-    )
-    val adminReports: StateFlow<List<AdminReportItem>> = _adminReports.asStateFlow()
+    private val _weatherNoticeRead = MutableStateFlow(false)
+
+    private var weatherJob: Job? = null
 
     private val _voiceAiState = MutableStateFlow<VoiceAiState>(VoiceAiState.Idle)
     val voiceAiState: StateFlow<VoiceAiState> = _voiceAiState.asStateFlow()
@@ -134,6 +133,23 @@ class ThulirViewModel(
     private val _marketLoading = MutableStateFlow(false)
     val marketLoading: StateFlow<Boolean> = _marketLoading.asStateFlow()
 
+    private val connectivityManager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            val wasOffline = _isOfflineMode.value
+            _isOfflineMode.value = false
+            if (wasOffline) {
+                refreshLiveWeather()
+            }
+        }
+
+        override fun onLost(network: Network) {
+            _isOfflineMode.value = !checkNetworkOnline(context)
+        }
+    }
+
     private fun <T> Flow<T>.safeStateIn(initialValue: T): StateFlow<T> =
         this.catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -151,14 +167,14 @@ class ThulirViewModel(
     private val defaultProfile = UserProfile(
         id = currentUid,
         userId = currentUid,
-        fullName = Firebase.auth.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "Arulselvan R",
+        fullName = Firebase.auth.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "",
         role = "FARMER",
         language = "en",
-        district = "Thanjavur",
-        village = "Kandiyur",
-        crops = listOf("Paddy", "Banana"),
+        district = "Nagapattinam",
+        village = "Nagapattinam",
+        crops = listOf("Paddy"),
         landSizeAcres = 2.0,
-        farmerCategory = "Marginal farmer",
+        farmerCategory = "Small / marginal farmer",
         onboardingDone = false,
         verified = false
     )
@@ -171,9 +187,17 @@ class ThulirViewModel(
         .map { it != null }
         .safeStateIn(false)
 
+    // --- Strictly Real-time Firestore Streams (Production Data Only) ---
     val publicListings: StateFlow<List<MarketplaceListing>> = repository.observePublicListings()
-        .map { cloud -> (cloud + SeedCatalog.seedListings).distinctBy { it.id } }
-        .safeStateIn(SeedCatalog.seedListings)
+        .safeStateIn(emptyList())
+
+    // --- Strictly Separate Marketplace Demo Mode Dataset (Thulir-Market.json) ---
+    private val initialDemoMarket = DemoMarketCatalog.load(context)
+    private val _demoListings = MutableStateFlow(initialDemoMarket.listings)
+    val demoListings: StateFlow<List<MarketplaceListing>> = _demoListings.asStateFlow()
+
+    private val _demoMandiRecords = MutableStateFlow(initialDemoMarket.mandiRecords)
+    val demoMandiRecords: StateFlow<List<DemoMandiRecord>> = _demoMandiRecords.asStateFlow()
 
     val myListings: StateFlow<List<MarketplaceListing>> = repository.observeMyListings()
         .safeStateIn(emptyList())
@@ -182,27 +206,124 @@ class ThulirViewModel(
         .safeStateIn(emptyList())
 
     val expenses: StateFlow<List<ExpenseEntry>> = repository.observeExpenses()
-        .map { cloud -> if (cloud.isEmpty()) SeedCatalog.defaultExpenses else cloud + SeedCatalog.defaultExpenses }
-        .safeStateIn(SeedCatalog.defaultExpenses)
+        .safeStateIn(emptyList())
 
     val bookmarks: StateFlow<List<BookmarkItem>> = repository.observeBookmarks()
         .safeStateIn(emptyList())
 
     val cropTasks: StateFlow<List<CropTask>> = repository.observeCropTasks()
-        .map { cloud -> if (cloud.isEmpty()) SeedCatalog.defaultCropTasks else cloud }
-        .safeStateIn(SeedCatalog.defaultCropTasks)
+        .safeStateIn(emptyList())
 
     val schemeProgressMap: StateFlow<Map<String, SchemeProgress>> = repository.observeSchemeProgress()
         .map { list -> list.associateBy { it.schemeId } }
         .safeStateIn(emptyMap())
 
     val questions: StateFlow<List<CommunityQuestion>> = repository.observeQuestions()
-        .map { cloud -> (cloud + SeedCatalog.seedQuestions).distinctBy { it.id } }
-        .safeStateIn(SeedCatalog.seedQuestions)
+        .safeStateIn(emptyList())
 
     val reviews: StateFlow<List<SellerReview>> = repository.observeReviews()
-        .map { cloud -> (cloud + SeedCatalog.seedReviews).distinctBy { it.id } }
-        .safeStateIn(SeedCatalog.seedReviews)
+        .safeStateIn(emptyList())
+
+    val notifications: StateFlow<List<NotificationRecord>> = combine(
+        repository.observeNotifications().catch { emit(emptyList()) },
+        _liveWeather,
+        _weatherNoticeRead
+    ) { cloudNotifications, weather, weatherRead ->
+        val weatherItem = NotificationRecord(
+            id = "live_weather_advisory",
+            userId = currentUid,
+            category = "WEATHER",
+            title = "${weather.district}: ${weather.primaryTempDisplay()} · ${weather.conditionEn}",
+            subtitle = "${weather.advisoryEn} (${weather.stationId} · ${weather.issueDate})",
+            timeLabel = weather.retrievedAtLabel,
+            read = weatherRead
+        )
+        listOf(weatherItem) + cloudNotifications
+    }.safeStateIn(emptyList())
+
+    val adminQueue: StateFlow<List<AdminQueueItem>> =
+        (if (isAdminUser) repository.observeVerificationRequests() else flowOf(emptyList()))
+            .map { list ->
+                list.map { req ->
+                    AdminQueueItem(
+                        id = req.id,
+                        name = req.displayName,
+                        type = req.requestType,
+                        location = req.location,
+                        avatarKey = if (req.requestType == "SHOP") "agro_shop" else "avatar_farmer",
+                        status = req.status
+                    )
+                }
+            }
+            .safeStateIn(emptyList())
+
+    val adminReports: StateFlow<List<AdminReportItem>> =
+        (if (isAdminUser) repository.observeModerationReports() else flowOf(emptyList()))
+            .map { list ->
+                list.map { rep ->
+                    AdminReportItem(
+                        id = rep.id,
+                        title = rep.targetTitle,
+                        reason = rep.reason,
+                        status = rep.status
+                    )
+                }
+            }
+            .safeStateIn(emptyList())
+
+    init {
+        registerConnectivityMonitor()
+        // Automatically fetch live real-time weather whenever the user's district changes
+        viewModelScope.launch {
+            userProfile
+                .map { it.district.ifBlank { "Nagapattinam" } }
+                .distinctUntilChanged()
+                .collect { district ->
+                    refreshLiveWeather(district)
+                }
+        }
+    }
+
+    private fun registerConnectivityMonitor() {
+        runCatching {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager?.registerNetworkCallback(request, networkCallback)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+    }
+
+    fun refreshLiveWeather(districtOverride: String? = null, showFeedback: Boolean = false) {
+        val targetDistrict = (districtOverride ?: userProfile.value.district).ifBlank { "Nagapattinam" }
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch {
+            _isWeatherRefreshing.value = true
+            val result = LiveWeatherService.fetchLiveWeather(targetDistrict)
+            result.onSuccess { report ->
+                _liveWeather.value = report
+                _weatherNoticeRead.value = false
+                if (showFeedback) {
+                    _toastMessage.value = "Live forecast updated for ${report.district}"
+                }
+            }.onFailure { err ->
+                // Never fabricate a live reading or turn a failure into an all-clear;
+                // show the dated IMD 43347 bulletin and a refresh action.
+                _liveWeather.value = LiveWeatherService.imdFallbackBulletin(
+                    district = targetDistrict,
+                    errorMessage = err.localizedMessage ?: "Live weather refresh failed"
+                )
+                if (showFeedback) {
+                    _toastMessage.value = "Live weather unavailable — showing dated IMD 43347 bulletin"
+                }
+            }
+            _isWeatherRefreshing.value = false
+        }
+    }
 
     fun clearToast() {
         _toastMessage.value = null
@@ -213,7 +334,11 @@ class ThulirViewModel(
     }
 
     fun refreshConnectivity() {
-        _isOfflineMode.value = !checkNetworkOnline(context)
+        val online = checkNetworkOnline(context)
+        _isOfflineMode.value = !online
+        if (online) {
+            refreshLiveWeather()
+        }
     }
 
     fun toggleSimulatedOffline() {
@@ -223,7 +348,10 @@ class ThulirViewModel(
     fun triggerMarketplaceRefresh() {
         viewModelScope.launch {
             _marketLoading.value = true
-            kotlinx.coroutines.delay(550)
+            val reloaded = DemoMarketCatalog.load(context, forceReload = true)
+            _demoListings.value = reloaded.listings
+            _demoMandiRecords.value = reloaded.mandiRecords
+            kotlinx.coroutines.delay(350)
             _marketLoading.value = false
         }
     }
@@ -247,9 +375,8 @@ class ThulirViewModel(
     fun toggleSchemeDoc(schemeId: String, docName: String) {
         viewModelScope.launch {
             val current = schemeProgressMap.value[schemeId]
-            val existingDocs = current?.checkedDocs ?: if (schemeId == "paddy_seed_support") {
-                listOf("Identity proof", "Land record")
-            } else emptyList()
+            // Store user readiness flags only; NEVER assume any document is pre-checked.
+            val existingDocs = current?.checkedDocs ?: emptyList()
             val updated = if (docName in existingDocs) existingDocs - docName else existingDocs + docName
             repository.saveSchemeProgress(schemeId, updated, current?.reminderSet ?: false)
         }
@@ -258,12 +385,10 @@ class ThulirViewModel(
     fun toggleSchemeReminder(schemeId: String) {
         viewModelScope.launch {
             val current = schemeProgressMap.value[schemeId]
-            val existingDocs = current?.checkedDocs ?: if (schemeId == "paddy_seed_support") {
-                listOf("Identity proof", "Land record")
-            } else emptyList()
+            val existingDocs = current?.checkedDocs ?: emptyList()
             val newReminder = !(current?.reminderSet ?: false)
             repository.saveSchemeProgress(schemeId, existingDocs, newReminder)
-            _toastMessage.value = if (newReminder) "Deadline reminder set" else "Reminder removed"
+            _toastMessage.value = if (newReminder) "Notice check reminder set" else "Reminder removed"
         }
     }
 
@@ -297,7 +422,7 @@ class ThulirViewModel(
                         price = listing.priceDisplay,
                         location = listing.location,
                         description = listing.description,
-                        photoCount = 2
+                        photoCount = 1
                     )
                 )
                 onFailure()
@@ -320,7 +445,7 @@ class ThulirViewModel(
                         price = listing.priceDisplay,
                         location = listing.location,
                         description = listing.description,
-                        photoCount = 2
+                        photoCount = 1
                     )
                 )
                 onFailure()
@@ -357,16 +482,7 @@ class ThulirViewModel(
 
     fun toggleCropTaskDone(task: CropTask) {
         viewModelScope.launch {
-            val allCurrent = cropTasks.value
-            // Ensure default tasks are persisted cleanly on first edit
-            if (task.userId.isBlank()) {
-                allCurrent.forEach { t ->
-                    val updated = if (t.id == task.id) t.copy(completed = !t.completed) else t
-                    repository.saveCropTask(updated)
-                }
-            } else {
-                repository.saveCropTask(task.copy(completed = !task.completed))
-            }
+            repository.saveCropTask(task.copy(completed = !task.completed))
         }
     }
 
@@ -391,21 +507,22 @@ class ThulirViewModel(
 
     fun postQuestion(cropGroup: String, text: String) {
         viewModelScope.launch {
-            repository.postQuestion(userProfile.value.fullName, cropGroup, text).onSuccess {
+            val name = userProfile.value.fullName.ifBlank { "Farmer" }
+            repository.postQuestion(name, cropGroup, text).onSuccess {
                 _toastMessage.value = "Question posted to $cropGroup group"
             }
         }
     }
 
     fun observeAnswersFor(questionId: String): Flow<List<QuestionAnswer>> =
-        repository.observeAnswers(questionId).map { cloud ->
-            (cloud + (SeedCatalog.seedAnswers[questionId] ?: emptyList())).distinctBy { it.id }
-        }.catch { emit(SeedCatalog.seedAnswers[questionId] ?: emptyList()) }
+        repository.observeAnswers(questionId).catch { emit(emptyList()) }
 
     fun postAnswer(questionId: String, text: String) {
         viewModelScope.launch {
             val p = userProfile.value
-            repository.postAnswer(questionId, p.fullName, p.village, text).onSuccess {
+            val name = p.fullName.ifBlank { "Farmer" }
+            val location = p.village.ifBlank { p.district }
+            repository.postAnswer(questionId, name, location, text).onSuccess {
                 _toastMessage.value = "Answer posted"
             }
         }
@@ -413,8 +530,9 @@ class ThulirViewModel(
 
     fun postReview(targetSellerId: String, targetSellerName: String, itemLabel: String, rating: Int, comment: String) {
         viewModelScope.launch {
+            val name = userProfile.value.fullName.ifBlank { "Farmer" }
             repository.postReview(
-                fromUserName = userProfile.value.fullName,
+                fromUserName = name,
                 targetSellerId = targetSellerId,
                 targetSellerName = targetSellerName,
                 itemLabel = itemLabel,
@@ -431,11 +549,12 @@ class ThulirViewModel(
 
     fun sendChat(chatId: String, peerName: String, peerRole: String, text: String, type: String = "TEXT", voiceDuration: String? = null) {
         viewModelScope.launch {
+            val name = userProfile.value.fullName.ifBlank { "Farmer" }
             repository.sendChatMessage(
                 chatId = chatId,
                 peerName = peerName,
                 peerRole = peerRole,
-                senderName = userProfile.value.fullName,
+                senderName = name,
                 text = text,
                 messageType = type,
                 voiceDuration = voiceDuration
@@ -452,7 +571,15 @@ class ThulirViewModel(
     }
 
     fun markAllNotificationsRead() {
-        _notifications.value = _notifications.value.map { it.copy(read = true) }
+        _weatherNoticeRead.value = true
+        val unreadCloudIds = notifications.value
+            .filter { !it.read && it.id != "live_weather_advisory" }
+            .map { it.id }
+        if (unreadCloudIds.isNotEmpty()) {
+            viewModelScope.launch {
+                repository.markAllNotificationsRead(unreadCloudIds)
+            }
+        }
     }
 
     fun togglePriceAlert() {
@@ -461,17 +588,19 @@ class ThulirViewModel(
     }
 
     fun approveAdminQueueItem(id: String) {
-        _adminQueue.value = _adminQueue.value.map {
-            if (it.id == id) it.copy(status = "APPROVED") else it
+        viewModelScope.launch {
+            repository.approveVerificationRequest(id).onSuccess {
+                _toastMessage.value = "Verification approved"
+            }
         }
-        _toastMessage.value = "Verification approved"
     }
 
     fun resolveAdminReport(id: String) {
-        _adminReports.value = _adminReports.value.map {
-            if (it.id == id) it.copy(status = "RESOLVED") else it
+        viewModelScope.launch {
+            repository.resolveModerationReport(id).onSuccess {
+                _toastMessage.value = "Report resolved"
+            }
         }
-        _toastMessage.value = "Report resolved"
     }
 
     // --- Thulir Buddy AI Assistant (Text + Voice + Conversation History) ---
@@ -529,7 +658,6 @@ class ThulirViewModel(
         _voiceTranscript.value = ""
         _pendingBuddyQuery.value = trimmed
 
-        // Run real-time structured System Interpretation in parallel with the streaming Gemini answer
         activeInterpretJob?.cancel()
         var latestInterpretation: SystemInterpretation? = null
         activeInterpretJob = viewModelScope.launch {
@@ -538,7 +666,6 @@ class ThulirViewModel(
                 .onSuccess { interpreted ->
                     latestInterpretation = interpreted
                     _systemInterpretationState.value = InterpretationState.Ready(interpreted)
-                    // Backfill interpretation into the latest conversation turn if answer already finished
                     val turns = _voiceHistory.value
                     if (turns.isNotEmpty() && turns.last().query == trimmed && turns.last().interpretation == null) {
                         val updatedTurns = turns.dropLast(1) + turns.last().copy(interpretation = interpreted)
@@ -561,7 +688,8 @@ class ThulirViewModel(
                 language = language,
                 expenses = expenses.value,
                 cropTasks = cropTasks.value,
-                historyTurns = _voiceHistory.value
+                historyTurns = _voiceHistory.value,
+                liveWeather = _liveWeather.value
             ).collect { state ->
                 _voiceAiState.value = state
                 when (state) {
@@ -583,9 +711,7 @@ class ThulirViewModel(
                         syncActiveBuddySession(updatedTurns)
                         onAnswerReady(state.answer)
                     }
-                    is VoiceAiState.Error -> {
-                        // Preserve pendingBuddyQuery so Retry knows which question failed
-                    }
+                    is VoiceAiState.Error -> Unit
                     else -> Unit
                 }
             }

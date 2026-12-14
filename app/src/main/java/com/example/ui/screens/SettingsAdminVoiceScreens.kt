@@ -138,6 +138,7 @@ fun SettingsScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     onOpenOfflineData: () -> Unit,
+    onOpenOnboardingTour: () -> Unit = {},
     onOpenAdmin: () -> Unit,
     onReportProblem: (String) -> Unit,
     onConfirmLogout: () -> Unit
@@ -220,6 +221,14 @@ fun SettingsScreen(
                             subtitle = null,
                             onClick = { showPrivacyDialog = true },
                             testTag = "settings_privacy_row"
+                        )
+                        HorizontalDivider(color = colors.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
+                        SettingsNavRow(
+                            icon = Icons.AutoMirrored.Rounded.MenuBook,
+                            title = if (lang == "ta") "செயலி அறிமுகம்" else "App walkthrough",
+                            subtitle = if (lang == "ta") "திட்டங்கள் · சமூகம் · சந்தை" else "Schemes · Community · Marketplace",
+                            onClick = onOpenOnboardingTour,
+                            testTag = "settings_onboarding_tour_row"
                         )
                         HorizontalDivider(color = colors.cardBorder, modifier = Modifier.padding(horizontal = 16.dp))
                         SettingsNavRow(

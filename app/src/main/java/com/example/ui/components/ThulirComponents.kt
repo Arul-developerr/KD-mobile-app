@@ -107,7 +107,14 @@ enum class MainTab {
 
 @DrawableRes
 fun photoResForKey(imageKey: String): Int = when (imageKey) {
-    "splash_sunrise" -> R.drawable.img_splash_sunrise
+    "home_weather_hero" -> R.drawable.img_home_weather_hero
+    "home_farmer_portrait" -> R.drawable.img_home_farmer_portrait
+    "home_paddy_cutout" -> R.drawable.img_home_paddy_cutout
+    "qa_price" -> R.drawable.img_qa_price
+    "qa_sell" -> R.drawable.img_qa_sell
+    "qa_cattle" -> R.drawable.img_qa_cattle
+    "qa_seeds" -> R.drawable.img_qa_seeds
+    "splash_sunrise" -> R.drawable.img_home_weather_hero
     "welcome_schemes" -> R.drawable.img_welcome_schemes
     "welcome_community" -> R.drawable.img_welcome_community
     "welcome_market" -> R.drawable.img_welcome_market
@@ -116,16 +123,20 @@ fun photoResForKey(imageKey: String): Int = when (imageKey) {
     "dairy_cow" -> R.drawable.img_dairy_cow
     "paddy_field" -> R.drawable.img_paddy_field
     "agro_shop" -> R.drawable.img_agro_shop
-    // img_farm_banner.jpg has a baked-in circular avatar; use clean sunlit sunrise landscape instead
-    "farm_banner" -> R.drawable.img_splash_sunrise
+    "farm_banner" -> R.drawable.img_home_weather_hero
     "weather_hills" -> R.drawable.img_weather_hills
     "tractor" -> R.drawable.img_tractor
-    "banana" -> R.drawable.img_banana
-    "coconut" -> R.drawable.img_coconut
-    "vegetables" -> R.drawable.img_vegetables
-    "avatar_arulselvan" -> R.drawable.img_avatar_arulselvan
+    "banana" -> R.drawable.img_market_coconuts_banana
+    "coconut" -> R.drawable.img_market_coconuts_banana
+    "vegetables" -> R.drawable.img_market_gourds_beans
+    "market_onions_roots" -> R.drawable.img_market_onions_roots
+    "market_leafy_greens" -> R.drawable.img_market_leafy_greens
+    "market_gourds_beans" -> R.drawable.img_market_gourds_beans
+    "market_coconuts_banana" -> R.drawable.img_market_coconuts_banana
+    "market_pulses_groundnut" -> R.drawable.img_market_pulses_groundnut
+    "market_farm_equipment" -> R.drawable.img_market_farm_equipment
+    "avatar_arulselvan" -> R.drawable.img_home_farmer_portrait
     "avatar_ravi" -> R.drawable.img_avatar_ravi
-    // img_avatar_kumar.jpg has an empty white upper half; use clean elder farmer portrait
     "avatar_kumar" -> R.drawable.img_avatar_ravi
     else -> R.drawable.img_paddy_field
 }
@@ -148,10 +159,13 @@ fun PhotoAsset(
                     base.then(
                         Modifier.graphicsLayer {
                             when (imageKey) {
-                                "splash_sunrise", "farm_banner" -> {
-                                    scaleX = 1.15f
-                                    scaleY = 1.15f
-                                    translationY = size.height * 0.06f
+                                "home_weather_hero", "home_farmer_portrait", "home_paddy_cutout",
+                                "qa_price", "qa_sell", "qa_cattle", "qa_seeds",
+                                "splash_sunrise", "farm_banner", "avatar_arulselvan",
+                                "banana", "coconut", "vegetables",
+                                "market_onions_roots", "market_leafy_greens", "market_gourds_beans",
+                                "market_coconuts_banana", "market_pulses_groundnut", "market_farm_equipment" -> {
+                                    // Crisp native photography — render edge-to-edge with zero artificial zoom/crop distortion
                                 }
                                 "weather_hills" -> {
                                     scaleX = 1.75f
@@ -164,12 +178,6 @@ fun PhotoAsset(
                                     translationX = -size.width * 0.09f
                                     translationY = -size.height * 0.09f
                                 }
-                                "avatar_arulselvan" -> {
-                                    scaleX = 2.05f
-                                    scaleY = 2.05f
-                                    translationX = -size.width * 0.32f
-                                    translationY = -size.height * 0.22f
-                                }
                                 "avatar_ravi" -> {
                                     scaleX = 1.38f
                                     scaleY = 1.38f
@@ -181,29 +189,6 @@ fun PhotoAsset(
                                     scaleY = 1.48f
                                     translationX = -size.width * 0.16f
                                     translationY = -size.height * 0.12f
-                                }
-                                "banana" -> {
-                                    scaleX = 2.15f
-                                    scaleY = 2.15f
-                                    translationX = -size.width * 0.42f
-                                    translationY = -size.height * 0.52f
-                                }
-                                "coconut" -> {
-                                    scaleX = 2.10f
-                                    scaleY = 2.10f
-                                    translationX = -size.width * 0.34f
-                                    translationY = -size.height * 0.50f
-                                }
-                                "vegetables" -> {
-                                    scaleX = 2.15f
-                                    scaleY = 2.15f
-                                    translationX = size.width * 0.18f
-                                    translationY = -size.height * 0.52f
-                                }
-                                "welcome_schemes", "welcome_community", "welcome_market" -> {
-                                    scaleX = 1.24f
-                                    scaleY = 1.24f
-                                    translationY = -size.height * 0.11f
                                 }
                             }
                         }
@@ -314,25 +299,32 @@ fun ThulirLimePillButton(
         onClick = onClick,
         interactionSource = interactionSource,
         shape = CircleShape,
+        border = BorderStroke(1.dp, Color(0xFFA0CA3B)),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 4.dp,
-            pressedElevation = 1.dp
+            defaultElevation = 10.dp,
+            pressedElevation = 3.dp
         ),
         colors = ButtonDefaults.buttonColors(
             containerColor = LimeAccent,
             contentColor = TextCharcoal
         ),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 13.dp),
+        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 13.dp),
         modifier = modifier
             .scale(scale)
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 52.dp)
             .testTag(testTag)
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        )
     }
 }
 

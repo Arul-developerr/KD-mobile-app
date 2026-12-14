@@ -72,6 +72,7 @@ import com.example.data.Bilingual
 import com.example.data.EligibilityInput
 import com.example.data.EligibilityMatch
 import com.example.data.GovernmentScheme
+import com.example.data.MandiFieldData
 import com.example.data.SeedCatalog
 import com.example.ui.components.OrganicWaveBandShape
 import com.example.ui.components.PhotoAsset
@@ -162,12 +163,14 @@ internal fun localizedSchemeLevel(level: String, lang: String): String = when (l
 }
 
 internal fun localizedDaysLeft(days: Int, lang: String): String =
-    Bilingual.pick(lang, "$days days left", "$days நாட்கள்")
+    Bilingual.pick(lang, "Check current notice", "தற்போதைய அறிவிப்பைச் சரிபார்க்கவும்")
 
 internal fun localizedDistrict(value: String, lang: String): String = when (value) {
+    "Nagapattinam" -> Bilingual.pick(lang, "Nagapattinam", "நாகப்பட்டினம்")
+    "Mayiladuthurai" -> Bilingual.pick(lang, "Mayiladuthurai", "மயிலாடுதுறை")
     "Thanjavur" -> Bilingual.pick(lang, "Thanjavur", "தஞ்சாவூர்")
     "Tiruvarur" -> Bilingual.pick(lang, "Tiruvarur", "திருவாரூர்")
-    "Nagapattinam" -> Bilingual.pick(lang, "Nagapattinam", "நாகப்பட்டினம்")
+    "Cuddalore" -> Bilingual.pick(lang, "Cuddalore", "கடலூர்")
     "Another district" -> Bilingual.pick(lang, "Another district", "பிற மாவட்டம்")
     else -> value
 }
@@ -175,6 +178,7 @@ internal fun localizedDistrict(value: String, lang: String): String = when (valu
 internal fun localizedCrop(value: String, lang: String): String = when (value) {
     "Paddy" -> Bilingual.pick(lang, "Paddy", "நெல்")
     "Banana" -> Bilingual.pick(lang, "Banana", "வாழை")
+    "Vegetables" -> Bilingual.pick(lang, "Vegetables", "காய்கறிகள்")
     "Sugarcane" -> Bilingual.pick(lang, "Sugarcane", "கரும்பு")
     "Other crop" -> Bilingual.pick(lang, "Other crop", "பிற பயிர்")
     else -> value
@@ -207,12 +211,14 @@ internal fun SchemePhotoThumbnail(
     modifier: Modifier = Modifier
 ) {
     val resolvedKey = when (schemeId) {
-        "paddy_seed_support" -> "paddy_field"
-        "pmfby_crop_insurance" -> "splash_sunrise"
         "micro_irrigation_support" -> "weather_hills"
+        "integrated_horticulture" -> "welcome_schemes"
+        "agricultural_development" -> "paddy_field"
+        "rainfed_area_development" -> "splash_sunrise"
+        "pmfby_crop_insurance" -> "splash_sunrise"
         "pm_kisan_samman" -> "paddy_field"
-        "farm_mechanization_subsidy" -> "tractor"
-        "kisan_credit_card" -> "paddy_seeds"
+        "smam_farm_machinery" -> "tractor"
+        "smsp_seed_material" -> "paddy_seeds"
         else -> imageKey
     }
     Box(modifier = modifier) {
@@ -233,12 +239,12 @@ private data class SchemeFilterChip(
 
 private val SchemeFilters = listOf(
     SchemeFilterChip("All", "All", "அனைத்தும்"),
+    SchemeFilterChip("State", "District / State", "மாவட்டம் / மாநிலம்"),
     SchemeFilterChip("Central", "Central", "மத்திய அரசு"),
-    SchemeFilterChip("State", "State", "மாநில அரசு"),
     SchemeFilterChip("Crop", "Crop", "பயிர்"),
     SchemeFilterChip("Subsidy", "Subsidy", "மானியம்"),
     SchemeFilterChip("Insurance", "Insurance", "காப்பீடு"),
-    SchemeFilterChip("Eligible", "Eligible", "தகுதியானவை")
+    SchemeFilterChip("Eligible", "Topic match", "தலைப்பு பொருத்தம்")
 )
 
 // --- 10 Redesigned Schemes Hub (Reference 1, Screen 2) ---
@@ -283,7 +289,15 @@ fun SchemesHubScreen(
                 }
                 matchesSearch && matchesFilter
             }
-            .sortedBy { it.daysLeft }
+    }
+
+    val filteredPibTopics = remember(search) {
+        SeedCatalog.tnApplicablePibProgrammes.filter { topic ->
+            search.isBlank() ||
+                topic.key.contains(search, true) ||
+                topic.topicEn.contains(search, true) ||
+                topic.topicTa.contains(search, true)
+        }
     }
 
     LazyColumn(
@@ -619,6 +633,119 @@ fun SchemesHubScreen(
                 }
             }
         }
+
+        // 6. PIB Central Programmes Discovery Inventory (26 TN-applicable topics · Source R5)
+        item(key = "pib_discovery_header") {
+            Spacer(Modifier.height(6.dp))
+            ThulirElevatedCard(
+                cornerRadius = 24.dp,
+                elevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pib_discovery_section")
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = Bilingual.pick(
+                                lang,
+                                "Central programmes (${filteredPibTopics.size} TN topics)",
+                                "மத்திய திட்டப் பட்டியல் (${filteredPibTopics.size} தமிழ்நாடு)"
+                            ),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = colors.selectedCard,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { openOfficialPortal(context, MandiFieldData.sourceUrl("R5"), lang) }
+                                .testTag("pib_source_r5_link")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Source R5",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.forest
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = "Open PIB source",
+                                    tint = colors.forest,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = Bilingual.pick(
+                            lang,
+                            "PIB inventory (17 Dec 2024): historical programme names for discovery, not open grants. Verify current state notice, district, crop & land rules. Regional North East organic programme is excluded from Tamil Nadu matches.",
+                            "PIB பட்டியல் (17 டிச 2024): தகவல் தேடலுக்கான திட்டப் பெயர்கள் மட்டுமே; திறந்த மானியங்கள் அல்ல. மாநில அறிவிப்பை உள்ளூரில் சரிபார்க்கவும். வடகிழக்கு பிராந்திய திட்டம் விலக்கப்பட்டுள்ளது."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    filteredPibTopics.forEachIndexed { idx, topic ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = topic.key,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = Bilingual.pick(lang, topic.topicEn, topic.topicTa),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                                if (topic.noteEn.isNotBlank()) {
+                                    Text(
+                                        text = Bilingual.pick(lang, topic.noteEn, topic.noteTa),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.harvestText
+                                    )
+                                }
+                            }
+                            Surface(shape = CircleShape, color = colors.warmSurface) {
+                                Text(
+                                    text = Bilingual.pick(lang, "Verify", "சரிபார்"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (idx < filteredPibTopics.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(colors.cardBorder.copy(alpha = 0.65f))
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -670,7 +797,7 @@ private fun SchemeListCard(
                             append("${localizedSchemeLevel(scheme.level, lang)} · ")
                         }
                         withStyle(SpanStyle(color = deadlineAccent, fontWeight = FontWeight.Bold)) {
-                            append(localizedDaysLeft(scheme.daysLeft, lang))
+                            append(Bilingual.pick(lang, scheme.noticeStatusEn, scheme.noticeStatusTa))
                         }
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -678,7 +805,7 @@ private fun SchemeListCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Green eligibility status row matching Reference 1 Screen 2
+                // Honest discovery topic status (no fake personal approval)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -693,10 +820,11 @@ private fun SchemeListCard(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = Bilingual.pick(lang, "Eligible", "தகுதியுடையவர்"),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                text = Bilingual.pick(lang, "Topic match · Verify locally", "தலைப்பு பொருத்தம் · சரிபார்"),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = colors.forest,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     } else {
@@ -709,7 +837,7 @@ private fun SchemeListCard(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = Bilingual.pick(lang, "Check details", "விவரம் பார்"),
+                                text = Bilingual.pick(lang, "Check local notice", "அறிவிப்பு பார்"),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textSecondary,
                                 maxLines = 1

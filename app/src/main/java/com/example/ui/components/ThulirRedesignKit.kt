@@ -268,18 +268,20 @@ fun ThulirElevatedCard(
     val colors = LocalThulirColors.current
     val shape = RoundedCornerShape(cornerRadius)
     val bg = if (selected) colors.selectedCard else colors.card
-    val borderColor = if (selected) colors.forest else colors.cardBorder.copy(alpha = 0.75f)
+    val borderColor = if (selected) colors.forest else colors.cardBorder
+    val ambientTint = if (colors.isDark) Color(0x66000000) else Color(0x3814271A)
+    val spotTint = if (colors.isDark) Color(0x88000000) else Color(0x5C14271A)
 
     val baseModifier = modifier
         .shadow(
-            elevation = if (colors.isDark) 4.dp else elevation,
+            elevation = if (colors.isDark) 6.dp else elevation,
             shape = shape,
-            ambientColor = colors.shadowColor,
-            spotColor = colors.shadowColor
+            ambientColor = ambientTint,
+            spotColor = spotTint
         )
         .clip(shape)
         .background(bg)
-        .border(BorderStroke(if (selected) 1.5.dp else 0.8.dp, borderColor), shape)
+        .border(BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor), shape)
         .let { m ->
             if (onClick != null) m.thulirPressScale(onClick = onClick) else m
         }
@@ -301,19 +303,22 @@ fun HarvestDeadlineBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(HarvestYellow)
-            .padding(horizontal = 11.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Outlined.Schedule,
             contentDescription = null,
             tint = TextCharcoal,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(15.dp)
         )
         Spacer(Modifier.width(5.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold
+            ),
             color = TextCharcoal,
             maxLines = 1
         )
@@ -449,13 +454,13 @@ fun MandiSparklineChart(
         drawPath(
             path = linePath,
             color = lineColor,
-            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
         // Subtle live dot on final point once drawn
         if (progress > 0.92f) {
             val tip = coords.last()
-            drawCircle(color = CanvasWhite, radius = 4.2.dp.toPx(), center = tip)
-            drawCircle(color = lineColor, radius = 2.6.dp.toPx(), center = tip)
+            drawCircle(color = CanvasWhite, radius = 4.6.dp.toPx(), center = tip)
+            drawCircle(color = lineColor, radius = 2.8.dp.toPx(), center = tip)
         }
     }
 }
@@ -847,26 +852,37 @@ fun ThulirFloatingDock(
         Triple(MainTab.FARM, Bilingual.tabFarm(lang), Icons.Outlined.Eco)
     )
 
+    val dockShape = RoundedCornerShape(38.dp)
+    val ambientTint = if (colors.isDark) Color(0x88000000) else Color(0x4014271A)
+    val spotTint = if (colors.isDark) Color(0xAA000000) else Color(0x6614271A)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = colors.glassDock,
-            border = BorderStroke(1.dp, colors.glassDockBorder),
-            shadowElevation = if (colors.isDark) 10.dp else 16.dp,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("floating_bottom_dock")
+                .defaultMinSize(minHeight = 76.dp)
+                .shadow(
+                    elevation = if (colors.isDark) 12.dp else 18.dp,
+                    shape = dockShape,
+                    ambientColor = ambientTint,
+                    spotColor = spotTint
+                )
+                .clip(dockShape)
+                .background(colors.glassDock)
+                .border(BorderStroke(1.dp, colors.glassDockBorder), dockShape)
+                .testTag("floating_bottom_dock"),
+            contentAlignment = Alignment.Center
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -878,7 +894,7 @@ fun ThulirFloatingDock(
                         label = "dock_pill_color"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.06f else 1.0f,
+                        targetValue = if (selected) 1.07f else 1.0f,
                         animationSpec = if (reducedMotion) tween(0) else spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium
@@ -894,12 +910,9 @@ fun ThulirFloatingDock(
                         label = "dock_dot_scale"
                     )
 
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 52.dp)
-                            .clip(CircleShape)
-                            .background(pillColor)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -909,42 +922,54 @@ fun ThulirFloatingDock(
                                     onSelectTab(tab)
                                 }
                             }
-                            .padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("nav_tab_${tab.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 56.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(pillColor)
+                                .padding(vertical = 7.dp, horizontal = 2.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = if (selected) TextCharcoal else colors.textPrimary.copy(alpha = 0.78f),
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .scale(iconScale)
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (selected) TextCharcoal else colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .scale(dotScale)
-                                    .clip(CircleShape)
-                                    .background(if (selected) ForestGreen else Color.Transparent)
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (selected) TextCharcoal else colors.textPrimary.copy(alpha = 0.82f),
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .scale(iconScale)
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                    ),
+                                    color = if (selected) TextCharcoal else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .scale(dotScale)
+                                .clip(CircleShape)
+                                .background(if (selected) ForestGreen else Color.Transparent)
+                        )
                     }
                 }
             }

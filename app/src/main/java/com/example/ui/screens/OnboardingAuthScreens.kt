@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -335,125 +333,16 @@ private fun LanguageOptionCard(
 
 // --- 03a / 03b / 03c Welcome Carousel ---
 @Composable
-fun WelcomeCarouselScreen(onFinish: () -> Unit) {
-    val lang = LocalLanguage.current
-    val scope = rememberCoroutineScope()
-    val pages = listOf(
-        Triple(
-            "welcome_schemes",
-            Bilingual.pick(lang, "Find support\nfor your farm", "உங்கள் பண்ணைக்கான\nஅரசு திட்டங்கள்"),
-            Bilingual.pick(lang, "Check matching schemes and get reminders before applications close.", "பொருத்தமான திட்டங்களைச் சரிபார்த்து காலக்கெடுவிற்கு முன் நினைவூட்டல் பெறுங்கள்.")
-        ),
-        Triple(
-            "welcome_community",
-            Bilingual.pick(lang, "Learn from\nother farmers", "அனுபவ விவசாயிகளிடம்\nகற்றுக்கொள்ளுங்கள்"),
-            Bilingual.pick(lang, "Join a crop group, share photos and ask experienced growers for advice.", "பயிர் குழுவில் இணைந்து, படங்களைப் பகிர்ந்து வழிகாட்டிகளிடம் ஆலோசனை பெறுங்கள்.")
-        ),
-        Triple(
-            "welcome_market",
-            Bilingual.pick(lang, "Sell directly\nto buyers", "வாங்குபவர்களுக்கு\nநேரடியாக விற்கலாம்"),
-            Bilingual.pick(lang, "List your harvest, compare local prices and speak to buyers yourself.", "உங்கள் விளைபொருளைப் பதிவிட்டு, கடை விலைகளை ஒப்பிட்டு நேரடியாகப் பேசுங்கள்.")
-        )
+fun WelcomeCarouselScreen(
+    onFinish: () -> Unit,
+    onBackToLanguage: () -> Unit = {},
+    onStopSpeaking: () -> Unit = {}
+) {
+    ThulirOnboardingCarouselScreen(
+        onFinish = onFinish,
+        onBackToLanguage = onBackToLanguage,
+        onStopSpeaking = onStopSpeaking
     )
-    val pagerState = rememberPagerState(pageCount = { pages.size })
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-            val (imgKey, title, desc) = pages[page]
-            Box(modifier = Modifier.fillMaxSize()) {
-                PhotoAsset(
-                    imageKey = imgKey,
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color(0x33000000),
-                                0.45f to Color(0x10000000),
-                                0.72f to Color(0xCC112217),
-                                1.0f to Color(0xF50B1810)
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 28.dp)
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        repeat(pages.size) { i ->
-                            Box(
-                                modifier = Modifier
-                                    .height(7.dp)
-                                    .width(if (i == page) 24.dp else 7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (i == page) LimeAccent else CanvasWhite.copy(alpha = 0.45f))
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 32.sp, lineHeight = 38.sp),
-                        color = CanvasWhite
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = desc,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = CanvasWhite.copy(alpha = 0.88f)
-                    )
-                    Spacer(Modifier.height(24.dp))
-                    ThulirLimePillButton(
-                        text = if (page == pages.lastIndex) Bilingual.getStarted(lang) else Bilingual.continueText(lang),
-                        icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        onClick = {
-                            if (page < pages.lastIndex) {
-                                scope.launch { pagerState.animateScrollToPage(page + 1) }
-                            } else {
-                                onFinish()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "welcome_next_button"
-                    )
-                }
-            }
-        }
-
-        // Top floating brand mark & Skip button
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ThulirSproutMark(size = 38.dp, cornerRadius = 11.dp)
-            Surface(
-                shape = CircleShape,
-                color = CanvasWhite.copy(alpha = 0.92f),
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onFinish)
-                    .testTag("welcome_skip_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = ForestGreen, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(Bilingual.skip(lang), style = MaterialTheme.typography.labelMedium, color = TextCharcoal)
-                }
-            }
-        }
-    }
 }
 
 // --- 04 & 04R Branded Google Sign-In Screen ---
@@ -842,18 +731,18 @@ fun ProfileSetupScreen(
 
     var step by remember { mutableStateOf(1) }
     var fullName by remember { mutableStateOf(initialProfile.fullName) }
-    var district by remember { mutableStateOf(initialProfile.district.ifBlank { "Thanjavur" }) }
-    var village by remember { mutableStateOf(initialProfile.village.ifBlank { "Kandiyur" }) }
+    var district by remember { mutableStateOf(initialProfile.district.ifBlank { "Nagapattinam" }) }
+    var village by remember { mutableStateOf(initialProfile.village) }
     var phone by remember { mutableStateOf(initialProfile.phoneNumber.orEmpty()) }
-    var selectedCrops by remember { mutableStateOf(initialProfile.crops.ifEmpty { listOf("Paddy", "Banana") }) }
+    var selectedCrops by remember { mutableStateOf(initialProfile.crops.ifEmpty { listOf("Paddy") }) }
     var landAcres by remember { mutableDoubleStateOf(initialProfile.landSizeAcres.coerceAtLeast(0.5)) }
     var farmerCategory by remember { mutableStateOf(initialProfile.farmerCategory.ifBlank { "Marginal farmer" }) }
 
     var districtExpanded by remember { mutableStateOf(false) }
     var categoryExpanded by remember { mutableStateOf(false) }
 
-    val districts = listOf("Thanjavur", "Tiruvarur", "Nagapattinam", "Tiruchirappalli", "Coimbatore")
-    val cropOptions = listOf("Paddy", "Banana", "Sugarcane", "Coconut", "Vegetables")
+    val districts = listOf("Nagapattinam", "Mayiladuthurai", "Tiruvarur", "Thanjavur", "Cuddalore", "Madurai", "Tiruchirappalli", "Coimbatore")
+    val cropOptions = listOf("Paddy", "Banana", "Vegetables", "Coconut", "Groundnut")
     val categories = listOf("Marginal farmer", "Small farmer", "Medium farmer", "Tenant farmer")
 
     Column(
@@ -991,15 +880,15 @@ fun ProfileSetupScreen(
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable {
-                            district = "Thanjavur"
-                            village = "Kandiyur"
+                            district = "Nagapattinam"
+                            village = ""
                         }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.MyLocation, null, tint = colors.forest, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Use current location", style = MaterialTheme.typography.labelLarge, color = colors.forest)
+                    Text("Use Nagapattinam district default", style = MaterialTheme.typography.labelLarge, color = colors.forest)
                 }
 
                 Spacer(Modifier.height(14.dp))
@@ -1170,11 +1059,11 @@ fun ProfileSetupScreen(
                     onClick = {
                         onFinish(
                             initialProfile.copy(
-                                fullName = fullName.trim().ifBlank { "Arulselvan R" },
+                                fullName = fullName.trim(),
                                 role = selectedRole,
                                 language = lang,
                                 district = district,
-                                village = village.trim().ifBlank { "Kandiyur" },
+                                village = village.trim(),
                                 crops = selectedCrops,
                                 landSizeAcres = landAcres,
                                 farmerCategory = farmerCategory,

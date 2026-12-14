@@ -3,6 +3,7 @@ package com.example.data
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 import kotlin.math.atan2
@@ -18,14 +19,14 @@ import kotlin.math.sqrt
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
-    val fullName: String = "Arulselvan R",
+    val fullName: String = "",
     val role: String = "FARMER", // FARMER, BUYER, SHOP_OWNER
     val language: String = "en", // en, ta
-    val district: String = "Thanjavur",
-    val village: String = "Kandiyur",
-    val crops: List<String> = listOf("Paddy", "Banana"),
+    val district: String = "Nagapattinam",
+    val village: String = "Nagapattinam",
+    val crops: List<String> = listOf("Paddy"),
     val landSizeAcres: Double = 2.0,
-    val farmerCategory: String = "Marginal farmer",
+    val farmerCategory: String = "Small / marginal farmer",
     val phoneNumber: String? = null,
     val phonePublic: Boolean = false,
     val onboardingDone: Boolean = false,
@@ -43,9 +44,9 @@ data class ExpenseEntry(
     val category: String = "Labour",
     val crop: String = "Paddy",
     val amount: Double = 0.0,
-    val dateLabel: String = "14 Sep",
+    val dateLabel: String = "",
     val note: String = "",
-    val season: String = "Samba paddy · Aug – Dec",
+    val season: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -88,7 +89,7 @@ data class ListingDraft(
     val quantity: String = "",
     val quality: String = "Grade A",
     val price: String = "",
-    val location: String = "Kandiyur, Thanjavur",
+    val location: String = "Nagapattinam",
     val description: String = "",
     val photoCount: Int = 0,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -127,8 +128,8 @@ data class MarketplaceListing(
     @DocumentId val id: String = "",
     val sellerId: String = "",
     val sellerName: String = "",
-    val sellerRating: Double = 4.8,
-    val sellerVerified: Boolean = true,
+    val sellerRating: Double = 0.0,
+    val sellerVerified: Boolean = false,
     val category: String = "PRODUCE", // PRODUCE, SEEDS, CATTLE, EQUIPMENT
     val title: String = "",
     val priceDisplay: String = "",
@@ -136,7 +137,7 @@ data class MarketplaceListing(
     val quantity: String = "",
     val quality: String = "Grade A",
     val location: String = "",
-    val distanceKm: Double = 1.2,
+    val distanceKm: Double = 0.0,
     val description: String = "",
     val imageKey: String = "tomatoes",
     val status: String = "ACTIVE", // ACTIVE, SOLD
@@ -144,8 +145,23 @@ data class MarketplaceListing(
     val viewsCount: Int = 0,
     val enquiriesCount: Int = 0,
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    // Client-only metadata for local Demo Mode dataset — strictly excluded from Firestore writes
+    @get:Exclude val titleTa: String = "",
+    @get:Exclude val unitLabel: String = "",
+    @get:Exclude val retailRange: String = "",
+    @get:Exclude val priceSource: String = "",
+    @get:Exclude val isDemo: Boolean = false,
+    @get:Exclude val contactEnabled: Boolean = true,
+    @get:Exclude val thumbnailUrl: String? = null
+) {
+    fun displayTitle(language: String): String =
+        if (language == "ta" && titleTa.isNotBlank()) titleTa else title
+
+    fun secondaryTitle(language: String): String? =
+        if (language == "ta" && titleTa.isNotBlank()) title
+        else titleTa.takeIf { it.isNotBlank() }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -247,13 +263,13 @@ data class VerificationRequest(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-// --- Domain Catalog Models (Schemes, Shops, Mentors, Services, Weather/Mandi) ---
+// --- Verified Public Domain Catalog Models ---
 
 data class GovernmentScheme(
     val id: String,
     val titleEn: String,
     val titleTa: String,
-    val level: String, // State, Central
+    val level: String, // District, State, Central
     val category: String, // Crop, Subsidy, Insurance
     val shortBenefitEn: String,
     val shortBenefitTa: String,
@@ -261,7 +277,9 @@ data class GovernmentScheme(
     val fullBenefitTa: String,
     val subsidyHighlightEn: String,
     val subsidyHighlightTa: String,
-    val daysLeft: Int,
+    val daysLeft: Int = 0, // 0 = no verified closing countdown; always show noticeStatus
+    val noticeStatusEn: String = "Check current notice",
+    val noticeStatusTa: String = "தற்போதைய அறிவிப்பைச் சரிபார்க்கவும்",
     val imageKey: String,
     val eligibleDistricts: List<String>,
     val eligibleCrops: List<String>,
@@ -274,12 +292,75 @@ data class GovernmentScheme(
     val applyUrl: String,
     val portalNameEn: String,
     val portalNameTa: String,
+    val sourceCode: String = "R3",
+    val sourceUrl: String = MandiFieldData.sourceUrl("R3"),
+    val caveatEn: String? = null,
+    val caveatTa: String? = null,
     val helplineNumber: String = "1800-180-1551",
-    val lastVerifiedLabel: String = "Verified Dec 2026"
+    val lastVerifiedLabel: String = "Public catalogue · Verify locally"
+)
+
+data class PibProgrammeTopic(
+    val key: String,
+    val topicEn: String,
+    val topicTa: String,
+    val excludedFromTn: Boolean = false,
+    val noteEn: String = "",
+    val noteTa: String = "",
+    val sourceCode: String = "R5"
+)
+
+data class RiceSeasonCatalog(
+    val id: String,
+    val nameEn: String,
+    val nameTa: String,
+    val sowingWindowEn: String,
+    val sowingWindowTa: String,
+    val durationNoteEn: String,
+    val durationNoteTa: String,
+    val varieties: List<String>,
+    val sourceCode: String,
+    val caveatEn: String = "",
+    val caveatTa: String = ""
+)
+
+data class CropSowingPlan(
+    val fieldName: String = "",
+    val seasonId: String = "",
+    val variety: String = "",
+    val sowingDateIso: String = "",
+    val knownDurationDays: Int? = null
+) {
+    val isConfigured: Boolean
+        get() = fieldName.isNotBlank() && variety.isNotBlank() && sowingDateIso.isNotBlank()
+}
+
+data class KvkTrainingRecord(
+    val id: String,
+    val topicEn: String,
+    val topicTa: String,
+    val sponsor: String,
+    val peopleListed: Int,
+    val sourceCode: String = "T3"
+)
+
+data class DistrictAgriContact(
+    val id: String,
+    val nameEn: String,
+    val nameTa: String,
+    val roleEn: String,
+    val roleTa: String,
+    val address: String,
+    val phone: String?,
+    val email: String?,
+    val noteEn: String,
+    val noteTa: String,
+    val sourceCode: String,
+    val sourceUrl: String
 )
 
 data class EligibilityInput(
-    val district: String = "Thanjavur",
+    val district: String = "Nagapattinam",
     val crop: String = "Paddy",
     val landBracket: String = "1 to 2.5 acres",
     val tenure: String = "I own it",
@@ -287,8 +368,8 @@ data class EligibilityInput(
 )
 
 enum class EligibilityMatch {
-    ELIGIBLE,
-    CHECK_DETAILS
+    ELIGIBLE,       // Displayed as "Topic match · Verify locally"
+    CHECK_DETAILS   // Displayed as "Check local notice"
 }
 
 data class AgroShop(
@@ -333,26 +414,11 @@ data class FarmServiceItem(
     val subtitle: String,
     val rateDisplay: String,
     val distanceKm: Double,
-    val availability: String, // Today, Tomorrow
-    val categoryTag: String, // Harvest, Weeding, Planting, Tractor, Harvester, Sprayer
+    val availability: String,
+    val categoryTag: String,
     val rating: Double,
     val imageKey: String,
     val phone: String
-)
-
-data class WeatherDay(
-    val dayLabel: String,
-    val tempC: Int,
-    val condition: String // RAIN, DRIZZLE, PARTLY_CLOUDY, SUNNY
-)
-
-data class MandiCommodity(
-    val cropName: String,
-    val variety: String,
-    val priceDisplay: String,
-    val changeLabel: String,
-    val trendPoints: List<Float>,
-    val unit: String
 )
 
 fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

@@ -163,7 +163,7 @@ class ThulirRepository(private val db: FirebaseFirestore) {
                 "amount" to entry.amount.coerceIn(1.0, 10_000_000.0),
                 "dateLabel" to entry.dateLabel.trim().ifBlank { "Today" }.take(30),
                 "note" to entry.note.trim().take(240),
-                "season" to entry.season.trim().ifBlank { "Samba paddy · Aug – Dec" }.take(60),
+                "season" to entry.season.trim().ifBlank { "Current season" }.take(60),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -447,7 +447,7 @@ class ThulirRepository(private val db: FirebaseFirestore) {
                 "priceAmount" to listing.priceAmount.coerceIn(0.0, 10_000_000.0),
                 "quantity" to listing.quantity.trim().take(40),
                 "quality" to listing.quality.trim().take(40),
-                "location" to listing.location.trim().ifBlank { "Kandiyur, Thanjavur" }.take(80),
+                "location" to listing.location.trim().ifBlank { "Nagapattinam" }.take(80),
                 "distanceKm" to listing.distanceKm.coerceIn(0.0, 500.0),
                 "description" to listing.description.trim().take(500),
                 "imageKey" to listing.imageKey.ifBlank { "tomatoes" }.take(60),
@@ -747,4 +747,104 @@ class ThulirRepository(private val db: FirebaseFirestore) {
             Result.failure(e)
         }
     }
+
+    // --- 12. Real-time User Notifications ---
+    fun observeNotifications(): Flow<List<NotificationRecord>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/notifications"
+        emitAll(
+            db.collection("users").document(uid).collection("notifications")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(NotificationRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .guardFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun markAllNotificationsRead(ids: List<String>): Result<Unit> {
+        var path = "users/unauthenticated/notifications"
+        return try {
+            val uid = requireUserId()
+            val col = db.collection("users").document(uid).collection("notifications")
+            ids.forEach { id ->
+                if (id.isNotBlank()) {
+                    path = "users/$uid/notifications/$id"
+                    col.document(id).update(
+                        mapOf(
+                            "read" to true,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // --- 13. Real-time Admin Moderation & Verification Streams ---
+    fun observeVerificationRequests(): Flow<List<VerificationRequest>> = flow {
+        val uid = requireUserId()
+        val path = "verificationRequests"
+        emitAll(
+            db.collection("verificationRequests")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(VerificationRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .guardFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun approveVerificationRequest(requestId: String): Result<Unit> {
+        val path = "verificationRequests/$requestId"
+        return try {
+            requireUserId()
+            db.collection("verificationRequests").document(requestId).update(
+                mapOf("status" to "APPROVED", "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeModerationReports(): Flow<List<ModerationReport>> = flow {
+        val uid = requireUserId()
+        val path = "reports"
+        emitAll(
+            db.collection("reports")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(ModerationReport::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .guardFirestoreErrors(uid, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun resolveModerationReport(reportId: String): Result<Unit> {
+        val path = "reports/$reportId"
+        return try {
+            requireUserId()
+            db.collection("reports").document(reportId).update(
+                mapOf("status" to "RESOLVED", "updatedAt" to FieldValue.serverTimestamp())
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
 }
+

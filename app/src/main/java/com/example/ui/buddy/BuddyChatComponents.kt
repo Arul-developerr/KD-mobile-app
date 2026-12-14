@@ -83,7 +83,10 @@ import com.example.data.CropTask
 import com.example.data.EligibilityInput
 import com.example.data.EligibilityMatch
 import com.example.data.ExpenseEntry
-import com.example.data.MandiCommodity
+import com.example.data.LiveWeatherReport
+import com.example.data.LiveWeatherService
+import com.example.data.MandiFieldData
+import com.example.data.MandiPriceRecord
 import com.example.data.SeedCatalog
 import com.example.data.UserProfile
 import com.example.ui.components.AnimatedRainCloudIcon
@@ -108,7 +111,8 @@ data class BuddyLiveContext(
     val cropTasks: List<CropTask>,
     val eligibilityInput: EligibilityInput,
     val isOffline: Boolean,
-    val lastSyncLabel: String
+    val lastSyncLabel: String,
+    val liveWeather: LiveWeatherReport = LiveWeatherService.imdFallbackBulletin(profile.district.ifBlank { "Nagapattinam" })
 )
 
 private fun formatInr(amount: Double): String {
@@ -139,17 +143,18 @@ private fun inferCardIntent(query: String, parsedIntent: SystemIntent?): SystemI
     }
 }
 
-private fun matchCommodityForQuery(query: String, profile: UserProfile): MandiCommodity? {
+private fun matchMandiRecordForQuery(query: String): MandiPriceRecord {
     val q = query.lowercase()
     return when {
-        q.contains("tomato") || q.contains("தக்காளி") -> SeedCatalog.mandiCommodities.firstOrNull { it.cropName.equals("Tomato", true) }
-        q.contains("banana") || q.contains("வாழை") -> SeedCatalog.mandiCommodities.firstOrNull { it.cropName.equals("Banana", true) }
-        q.contains("paddy") || q.contains("rice") || q.contains("samba") || q.contains("நெல்") -> SeedCatalog.mandiCommodities.firstOrNull { it.cropName.equals("Paddy", true) }
-        else -> {
-            val primary = profile.crops.firstOrNull().orEmpty()
-            SeedCatalog.mandiCommodities.firstOrNull { it.cropName.equals(primary, true) }
-                ?: SeedCatalog.mandiCommodities.firstOrNull()
-        }
+        q.contains("paddy") || q.contains("rice") || q.contains("samba") || q.contains("நெல்") ->
+            MandiFieldData.thanjavurCommonPaddyReference
+        q.contains("banana") || q.contains("வாழை") ->
+            MandiFieldData.recordsForMarket("nagapattinam_us").firstOrNull { it.commodity.equals("Banana", true) }
+                ?: MandiFieldData.homeTomatoReference
+        q.contains("onion") || q.contains("வெங்காயம்") ->
+            MandiFieldData.recordsForMarket("nagapattinam_us").firstOrNull { it.commodity.equals("Onion", true) }
+                ?: MandiFieldData.homeTomatoReference
+        else -> MandiFieldData.homeTomatoReference
     }
 }
 
@@ -388,9 +393,8 @@ fun ContextualResponseCard(
         ) {
             when (intent) {
                 SystemIntent.MANDI_PRICES, SystemIntent.INPUT_PRICES -> {
-                    val commodity = remember(query, liveContext.profile) {
-                        matchCommodityForQuery(query, liveContext.profile)
-                    }
+                    val record = remember(query) { matchMandiRecordForQuery(query) }
+                    val isQuintalPrimary = record.commodity.contains("Paddy", ignoreCase = true)
                     ThulirElevatedCard(
                         cornerRadius = 22.dp,
                         elevation = 7.dp,
@@ -405,87 +409,83 @@ fun ContextualResponseCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${liveContext.profile.district} ${Bilingual.pick(language, "mandi", "மண்டி")}",
+                                    text = record.marketName,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
+                                        fontSize = 17.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     ),
                                     color = darkLabelColor,
                                     modifier = Modifier.weight(1f)
                                 )
                                 DataStatusBadge(
-                                    isOffline = liveContext.isOffline,
-                                    label = if (liveContext.isOffline) {
-                                        Bilingual.pick(language, "Cached", "சேமிப்பு")
-                                    } else {
-                                        liveContext.lastSyncLabel.ifBlank { Bilingual.pick(language, "Today", "இன்று") }
-                                    }
+                                    isOffline = !record.isCurrentSnapshot,
+                                    label = "${record.observationDate} · ${record.sourceCode}"
                                 )
                             }
 
-                            if (commodity != null) {
-                                Spacer(Modifier.height(10.dp))
-                                PhotoAsset(
-                                    imageKey = cropImageKey(commodity.cropName),
-                                    contentDescription = commodity.cropName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(114.dp)
-                                        .clip(RoundedCornerShape(15.dp))
+                            Spacer(Modifier.height(10.dp))
+                            PhotoAsset(
+                                imageKey = cropImageKey(record.commodity),
+                                contentDescription = record.commodity,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(114.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = if (isQuintalPrimary) {
+                                        "₹${formatInr(record.modalPerQuintal.toDouble()).removePrefix("₹")}"
+                                    } else {
+                                        "₹${String.format(Locale.US, "%.2f", record.modalPerKg)}"
+                                    },
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = darkLabelColor
                                 )
-                                Spacer(Modifier.height(12.dp))
-                                val priceParts = commodity.priceDisplay.split("/")
-                                val unitLabel = priceParts.getOrNull(1)?.trim()
-                                    ?: commodity.unit.takeIf { it.isNotBlank() }
-                                Row(verticalAlignment = Alignment.Bottom) {
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = if (isQuintalPrimary) "/ quintal" else "/ kg",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(bottom = 3.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (record.variety != "-") "${record.commodity} (${record.variety})" else record.commodity,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                val changeLabel = record.verifiedDailyChangeLabel()
+                                Surface(shape = CircleShape, color = lightLimeBg) {
                                     Text(
-                                        text = priceParts.firstOrNull()?.trim() ?: commodity.priceDisplay,
-                                        style = MaterialTheme.typography.headlineMedium.copy(
-                                            fontSize = 30.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        ),
-                                        color = darkLabelColor
+                                        text = changeLabel ?: if (record.isCurrentSnapshot) "14 Dec snapshot" else "Historical",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (colors.isDark) colors.lime else ForestGreen,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
-                                    if (!unitLabel.isNullOrBlank()) {
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            text = "/ $unitLabel",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = colors.textSecondary,
-                                            modifier = Modifier.padding(bottom = 3.dp)
-                                        )
-                                    }
                                 }
-                                Spacer(Modifier.height(3.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${commodity.variety} ${commodity.cropName.lowercase()}",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = colors.textSecondary
-                                    )
-                                    Surface(shape = CircleShape, color = lightLimeBg) {
-                                        Text(
-                                            text = commodity.changeLabel,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (colors.isDark) colors.lime else ForestGreen,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            } else {
-                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (isQuintalPrimary) {
+                                Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = Bilingual.pick(
                                         language,
-                                        "Live mandi feed is currently unavailable. Showing assistant guidance below.",
-                                        "நேரடி மண்டி விலை தற்போது கிடைக்கவில்லை."
+                                        "Common paddy reference (Thanjavur RM, 10 Dec). Different market, date & classification from Samba paddy.",
+                                        "சாதாரண நெல் குறிப்பு (தஞ்சாவூர் RM, 10 டிச). சம்பா நெல்லுக்கு மாற்றாகப் பயன்படுத்த வேண்டாம்."
                                     ),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = colors.textSecondary
                                 )
                             }
@@ -524,7 +524,7 @@ fun ContextualResponseCard(
                 }
 
                 SystemIntent.WEATHER_ALERT -> {
-                    val today = remember { SeedCatalog.weather5Day.firstOrNull() }
+                    val weather = liveContext.liveWeather
                     ThulirElevatedCard(
                         cornerRadius = 22.dp,
                         elevation = 7.dp,
@@ -540,15 +540,15 @@ fun ContextualResponseCard(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${liveContext.profile.village}, ${liveContext.profile.district}",
+                                        text = weather.district,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = darkLabelColor
                                     )
                                     Text(
-                                        text = if (liveContext.isOffline) {
-                                            Bilingual.pick(language, "Cached forecast · ${liveContext.lastSyncLabel}", "சேமித்த வானிலை")
+                                        text = if (weather.isLive) {
+                                            Bilingual.pick(language, "Live forecast · ${weather.retrievedAtLabel}", "நேரலை வானிலை · ${weather.retrievedAtLabel}")
                                         } else {
-                                            Bilingual.pick(language, "Local agricultural weather", "உள்ளூர் வேளாண் வானிலை")
+                                            Bilingual.pick(language, "IMD ${weather.stationId} · Issued ${weather.issueDate}", "IMD ${weather.stationId} · ${weather.issueDate}")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.textSecondary
@@ -560,28 +560,26 @@ fun ContextualResponseCard(
                                 )
                             }
 
-                            if (today != null) {
-                                Spacer(Modifier.height(10.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = weather.primaryTempDisplay(),
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontSize = if (weather.isLive) 34.sp else 28.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = darkLabelColor
+                                )
+                                Surface(shape = CircleShape, color = lightLimeBg) {
                                     Text(
-                                        text = "${today.tempC}°C",
-                                        style = MaterialTheme.typography.headlineLarge.copy(
-                                            fontSize = 34.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        ),
-                                        color = darkLabelColor
+                                        text = Bilingual.pick(language, weather.conditionEn, weather.conditionTa),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (colors.isDark) colors.lime else DeepGreen,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
-                                    Surface(shape = CircleShape, color = lightLimeBg) {
-                                        Text(
-                                            text = Bilingual.pick(language, "Rain likely · 70%", "மழை வாய்ப்பு · 70%"),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (colors.isDark) colors.lime else DeepGreen,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
                                 }
                             }
 
@@ -654,8 +652,8 @@ fun ContextualResponseCard(
                                         Text(
                                             text = Bilingual.pick(
                                                 language,
-                                                "${matchedScheme.daysLeft} days left",
-                                                "${matchedScheme.daysLeft} நாட்கள்"
+                                                matchedScheme.noticeStatusEn,
+                                                matchedScheme.noticeStatusTa
                                             ),
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = if (colors.isDark) colors.harvestText else HarvestText,
@@ -685,8 +683,8 @@ fun ContextualResponseCard(
                                     Text(
                                         text = Bilingual.pick(
                                             language,
-                                            "Eligible for ${formatAcres(liveContext.profile.landSizeAcres, "en")} · Docs: ${matchedScheme.requiredDocs.take(2).joinToString(", ")}",
-                                            "${formatAcres(liveContext.profile.landSizeAcres, "ta")} தகுதி · ஆவணங்கள்: ${matchedScheme.requiredDocs.take(2).joinToString(", ")}"
+                                            "Topic match · Verify current notice & documents locally",
+                                            "தலைப்பு பொருத்தம் · தற்போதைய அறிவிப்பை உள்ளூரில் சரிபார்க்கவும்"
                                         ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.textSecondary
